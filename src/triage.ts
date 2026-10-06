@@ -115,7 +115,7 @@ export interface TriageReport {
 
 type ArtistStats = {
     name: string;
-    spotify?: { id?: string; followers?: number; popularity?: number; monthlyListeners?: number };
+    spotify?: { id?: string; followers?: number; popularity?: number | null; monthlyListeners?: number };
 };
 
 // ---------------------------------------------------------------------------
