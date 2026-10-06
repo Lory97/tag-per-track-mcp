@@ -1,6 +1,6 @@
 # Tag-per-Track MCP Server
 
-[![smithery badge](https://smithery.ai/badge/@Lory97/tag-per-track-mcp)](https://smithery.ai/server/@Lory97/tag-per-track-mcp)
+[![Smithery](https://img.shields.io/badge/Smithery-lori--ferrand%2Ftag--per--track-orange)](https://smithery.ai/servers/lori-ferrand/tag-per-track)
 [![npm version](https://img.shields.io/npm/v/tag-per-track-mcp.svg)](https://www.npmjs.com/package/tag-per-track-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -91,11 +91,13 @@ Add the server to your `claude_desktop_config.json` (located at `~/Library/Appli
 
 ```bash
 # For Claude Desktop
-npx -y @smithery/cli install @Lory97/tag-per-track-mcp --client claude
+npx -y @smithery/cli@latest mcp add lori-ferrand/tag-per-track --client claude
 
 # For Cursor
-npx -y @smithery/cli install @Lory97/tag-per-track-mcp --client cursor
+npx -y @smithery/cli@latest mcp add lori-ferrand/tag-per-track --client cursor
 ```
+
+The server is also listed on the official MCP registry as `io.github.Lory97/tag-per-track-mcp`.
 
 
 ## 🔧 MCP Tools
@@ -120,7 +122,8 @@ Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods,
     - `verdict`: `'HUMAN'` | `'AI_GENERATED'` | `'UNCERTAIN'`
     - `status`: `'SUCCESS'` | `'UNAVAILABLE'` | `'SKIPPED'`
     - `generator` / `watermarkDetected` (optional): identified generator, e.g. a Suno signature in the file metadata
-  - `arEvaluation` (A&R scoring v2.2): `tier`, `audioType`, `suggestedProfile`, `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,beatmaker}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 80 % confidence (or a metadata watermark) blocks the track, 60-79 % flags it, 30-59 % is inconclusive.
+  - `arEvaluation` (A&R scoring v2.2): `tier`, `audioType`, `suggestedProfile`, `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,beatmaker}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 70 % confidence (or a metadata watermark) blocks the track, 60-69 % flags it, 30-59 % is inconclusive.
+  - `lyricsInfo` (with `extractLyrics`): `language` detected by Whisper, `reliability` (`high`, `approximate`, `none`) and `avgLogprob`.
 
 ### 2. `analyze_audio_with_lyrics`
 Analyzes an audio file to extract musical metadata, transcribe full vocal lyrics using AI, and evaluate AI Origin Integrity. Supports local audio files and remote URLs.
@@ -202,7 +205,7 @@ Retrieves streaming traction and commercial metrics for an artist (Spotify month
   - `spotify_id` (*string*, optional): Spotify artist ID or `open.spotify.com` artist URL, to target an exact artist when the name is ambiguous.
   - `social_links` (*string[]*, optional): Optional social media profile links for future enrichment.
 
-- **Output Structure**:
+- **Output Structure** (`popularity` is `null` when the provider does not return it: unknown, not zero):
 ```json
 {
   "name": "Daft Punk",
