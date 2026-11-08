@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Lory97/tag-per-track-mcp",
   "title": "Tag-per-Track",
-  "description": "Audio analysis and A&R scoring for music tracks: tags, lyrics, artist stats, demo triage.",
+  "description": "Sort and score music demos for AI agents: AI-music detection, A&R scoring, lyrics, artist stats.",
   "websiteUrl": "https://tag-per-track.cloud",
   "repository": {
     "url": "https://github.com/Lory97/tag-per-track-mcp",
     "source": "github"
   },
-  "version": "1.6.3",
+  "version": "1.6.4",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "tag-per-track-mcp",
-      "version": "1.6.3",
+      "version": "1.6.4",
       "transport": {
         "type": "stdio"
       },

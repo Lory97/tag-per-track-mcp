@@ -1,8 +1,8 @@
 {
   "name": "tag-per-track-mcp",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "mcpName": "io.github.Lory97/tag-per-track-mcp",
-  "description": "MCP Server for Tag-per-Track audio analysis with x402 payments",
+  "description": "Sort and score music demos for AI agents: AI-music detection, A&R scoring, lyrics, artist stats.",
   "main": "build/index.js",
   "type": "module",
   "bin": {
@@ -19,12 +19,13 @@
   "keywords": [
     "mcp",
     "mcp-server",
-    "smithery",
     "x402",
     "audio",
     "music-tagging",
     "music-analysis",
     "a-and-r",
+    "ai-music-detection",
+    "demo-screening",
     "base",
     "usdc",
     "ai-agent"
