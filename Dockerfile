@@ -1,4 +1,4 @@
-# Generated for Smithery deployment
+# Container image of the MCP server (stdio)
 FROM node:22-alpine AS builder
 
 WORKDIR /app

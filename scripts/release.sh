@@ -2,7 +2,7 @@
 # Release helper for tag-per-track-mcp.
 #
 #   scripts/release.sh prepare X.Y.Z     Bump, build, bundle and test. Nothing is published.
-#   scripts/release.sh publish           Commit, publish (Smithery, npm, MCP registry), tag and push.
+#   scripts/release.sh publish           Commit, publish (npm, MCP registry), tag and push.
 #   scripts/release.sh publish --dry-run Show what publish would do, without changing anything.
 #
 # `publish` skips every step that is already done, so it can be re-run after a failure.
@@ -13,10 +13,8 @@ cd "$(dirname "$0")/.."
 
 PKG=tag-per-track-mcp
 BUNDLE=tag-per-track.mcpb
-SMITHERY_NAME=lori-ferrand/tag-per-track
 REGISTRY_NAME=$(jq -r .mcpName package.json)
 VERSION_FILES="package.json package-lock.json manifest.json server.json"
-MAX_BUNDLE_BYTES=$((25 * 1024 * 1024)) # Smithery limit
 # Folder used for the offline dry-run of triage_demo_folder (override with DEMO_DIR=...)
 DEMO_DIR=${DEMO_DIR:-"$(cd .. && pwd)/tracks demo"}
 # Closed port: the checks must never reach the real API
@@ -78,7 +76,7 @@ test_bundle() {
     || die "bundled server does not announce version $version"
   ok "server announces $PKG $version"
 
-  # Smithery copies manifest.tools/prompts verbatim, so they must match the live listing.
+  # manifest.json declares the tools and prompts of the .mcpb bundle, so they must match the live listing.
   local live_tools manifest_tools live_prompts manifest_prompts
   live_tools=$(jq -S -c 'select(.id==2) | [.result.tools[] | {name, description, inputSchema}] | sort_by(.name)' <<<"$out")
   manifest_tools=$(jq -S -c '[.tools[] | {name, description, inputSchema}] | sort_by(.name)' manifest.json)
@@ -141,8 +139,7 @@ cmd_prepare() {
   )
   rm -rf "$(dirname "$stage")"
   size=$(stat -f %z "$BUNDLE")
-  [ "$size" -le "$MAX_BUNDLE_BYTES" ] || die "bundle is $((size / 1024 / 1024)) MB, over the 25 MB Smithery limit"
-  ok "$((size / 1024 / 1024)) MB (limit 25 MB)"
+  ok "$((size / 1024 / 1024)) MB"
 
   step "Test the unzipped bundle (offline)"
   test_bundle "$version"
@@ -150,14 +147,6 @@ cmd_prepare() {
   step "Ready"
   echo "    $version is built, bundled and tested. Nothing has been published."
   echo "    Next: scripts/release.sh publish"
-}
-
-smithery_version() {
-  local tmp
-  tmp=$(mktemp)
-  curl -fsSL "https://api.smithery.ai/servers/${SMITHERY_NAME/\//%2F}/download" -o "$tmp" 2>/dev/null \
-    && unzip -p "$tmp" manifest.json 2>/dev/null | jq -r .version
-  rm -f "$tmp"
 }
 
 npm_has_version() {
@@ -173,7 +162,7 @@ registry_has_version() {
 cmd_publish() {
   local dry=0
   [ "${1:-}" = "--dry-run" ] && dry=1
-  need node npm npx jq curl unzip git mcp-publisher
+  need node npm jq curl unzip git mcp-publisher
 
   local version tag branch
   version=$(current_version)
@@ -200,7 +189,7 @@ cmd_publish() {
 
   if [ $dry = 0 ]; then
     echo
-    echo "    This publishes $PKG $version to Smithery, npm and the MCP registry,"
+    echo "    This publishes $PKG $version to npm and the MCP registry,"
     echo "    then tags $tag and pushes to origin."
     read -r -p "    Type the version to confirm: " answer
     [ "$answer" = "$version" ] || die "aborted"
@@ -215,17 +204,6 @@ cmd_publish() {
     ok "chore: release $tag"
   else
     skip "version files already committed"
-  fi
-
-  step "Smithery"
-  if [ "$(smithery_version)" = "$version" ]; then
-    skip "Smithery already serves $version"
-  else
-    run npx -y @smithery/cli@latest mcp publish "./$BUNDLE" -n "$SMITHERY_NAME"
-    if [ $dry = 0 ]; then
-      [ "$(smithery_version)" = "$version" ] || die "Smithery does not serve $version after publish"
-      ok "Smithery serves $version"
-    fi
   fi
 
   step "npm"

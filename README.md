@@ -1,6 +1,5 @@
 # Tag-per-Track MCP Server
 
-[![Smithery](https://img.shields.io/badge/Smithery-lori--ferrand%2Ftag--per--track-orange)](https://smithery.ai/servers/lori-ferrand/tag-per-track)
 [![npm version](https://img.shields.io/npm/v/tag-per-track-mcp.svg)](https://www.npmjs.com/package/tag-per-track-mcp)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
@@ -87,15 +86,7 @@ Add the server to your `claude_desktop_config.json` (located at `~/Library/Appli
 }
 ```
 
-### 🌐 Option 3: Smithery CLI
-
-```bash
-# For Claude Desktop
-npx -y @smithery/cli@latest mcp add lori-ferrand/tag-per-track --client claude
-
-# For Cursor
-npx -y @smithery/cli@latest mcp add lori-ferrand/tag-per-track --client cursor
-```
+> **Installed through the Smithery CLI?** Smithery shut down its connection services on October 31, 2026, so configurations created with `smithery mcp add` may stop working. Replace them with Option 1 or Option 2 above.
 
 The server is also listed on the official MCP registry as `io.github.Lory97/tag-per-track-mcp`.
 
