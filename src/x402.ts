@@ -6,6 +6,9 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { privateKeyToAccount } from "viem/accounts";
 import { type Hex } from "viem";
+import type { LyricsAnalysis } from "./lyrics-analysis.contract.js";
+
+export * from "./lyrics-analysis.contract.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -145,6 +148,8 @@ export interface AudioAnalysisResult {
         reliability: 'high' | 'approximate' | 'none';
         avgLogprob: number | null;
     };
+    /** Returned with lyrics: local lexical metrics + semantic analysis */
+    lyricsAnalysis?: LyricsAnalysis;
     /** Share of the analyzed window with a detected voice (0-1) */
     voice?: { ratio: number };
     aiDetection?: AiDetectionResult;

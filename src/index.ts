@@ -101,7 +101,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: "analyze_audio",
-        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection verdict (HUMAN vs AI_GENERATED Suno/Udio neural vocoder risk with confidence index in 'ai_detection'), explainable A&R scoring v2 in 'arEvaluation' (discovery / signing / beatmaker profiles, AI gate, vocal vs instrumental), and optionally vocal lyrics. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
+        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection verdict (HUMAN vs AI_GENERATED Suno/Udio neural vocoder risk with confidence index in 'ai_detection'), explainable A&R scoring v2 in 'arEvaluation' (discovery / signing / beatmaker profiles, AI gate, vocal vs instrumental), and optionally vocal lyrics with structured 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix) when 'extractLyrics: true'. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
         inputSchema: {
           type: "object",
           properties: {
@@ -115,14 +115,14 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             extractLyrics: {
               type: "boolean",
-              description: `Optional: Set to true to transcribe and extract vocal lyrics in addition to metadata. Costs ${trackPrice(mode, true)} instead of ${trackPrice(mode, false)}.`
+              description: `Optional: Set to true to transcribe vocal lyrics and return structured 'lyricsAnalysis' (local metrics and semantic analysis) in addition to metadata. Costs ${trackPrice(mode, true)} instead of ${trackPrice(mode, false)}.`
             }
           }
         }
       },
       {
         name: "analyze_audio_with_lyrics",
-        description: `Analyzes an audio track to extract complete musical metadata, AI-generated music detection verdict (HUMAN vs AI_GENERATED Suno/Udio), AND transcribe full vocal lyrics using AI. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. Costs ${trackPrice(mode, true)} per track. (Alias for analyze_audio with extractLyrics: true).`,
+        description: `Analyzes an audio track to extract complete musical metadata, AI-generated music detection verdict (HUMAN vs AI_GENERATED Suno/Udio), transcribe full vocal lyrics using AI, AND return structured lyrics analysis in 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix). Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. Costs ${trackPrice(mode, true)} per track. (Alias for analyze_audio with extractLyrics: true).`,
         inputSchema: {
           type: "object",
           properties: {
@@ -139,7 +139,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       },
       {
         name: "triage_demo_folder",
-        description: `A&R demo inbox triage in ONE call: scans a local folder of demo submissions (.mp3, .wav, .flac, .m4a, .aiff...), analyzes every track, reads the artist/title from audio tags or 'Artist - Title' file names, fetches Spotify traction per artist, applies A&R scoring v2 and returns a COMPACT ranked report (score, priority, bucket, BPM/key/genre, AI-origin flag, monthly listeners, key reason codes, guarded lyrics excerpt). Buckets: 'priority' (listen first), 'listen', 'pass', 'ai_flagged' (confirmed or suspected AI-generated), 'error' (unreadable or rejected file), 'not_analyzed' (the triage stopped early because studio credits ran out or the API key was rejected: see 'halted'). Prefer this tool over analyze_audio_batch whenever the user wants to sort, rank or screen a folder of demos. ${pricingNote(mode)} Use dryRun to list files and the estimated cost (estimatedCost.label) without charging.`,
+        description: `A&R demo inbox triage in ONE call: scans a local folder of demo submissions (.mp3, .wav, .flac, .m4a, .aiff...), analyzes every track, reads the artist/title from audio tags or 'Artist - Title' file names, fetches Spotify traction per artist, applies A&R scoring v2 and returns a COMPACT ranked report (score, priority, bucket, BPM/key/genre, AI-origin flag, monthly listeners, key reason codes, guarded lyrics excerpt, and compact 'lyricsAnalysis' summary when 'extractLyrics: true'). Buckets: 'priority' (listen first), 'listen', 'pass', 'ai_flagged' (confirmed or suspected AI-generated), 'error' (unreadable or rejected file), 'not_analyzed' (the triage stopped early because studio credits ran out or the API key was rejected: see 'halted'). Prefer this tool over analyze_audio_batch whenever the user wants to sort, rank or screen a folder of demos. ${pricingNote(mode)} Use dryRun to list files and the estimated cost (estimatedCost.label) without charging.`,
         inputSchema: {
           type: "object",
           properties: {

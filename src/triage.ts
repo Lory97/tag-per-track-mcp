@@ -13,6 +13,12 @@ import {
     type BatchTrackItem,
 } from './x402.js';
 import { estimateCost, type CostEstimate, type PaymentMode } from './pricing.js';
+import type {
+    LyricsAnalysis,
+    LyricsExplicitLevel,
+    LyricsPolarityLabel,
+    LyricsThemeCode,
+} from './lyrics-analysis.contract.js';
 
 /**
  * Demo inbox triage: scans a local folder of demo submissions, analyzes every track, enriches it with
@@ -57,6 +63,15 @@ export interface LyricsAssessment {
     excerpt?: string;
 }
 
+export interface CompactLyricsAnalysis {
+    status: LyricsAnalysis['status'];
+    themes?: LyricsThemeCode[];
+    polarity?: LyricsPolarityLabel;
+    explicitLevel?: LyricsExplicitLevel;
+    vocabularyRichness: number;
+    summary?: string;
+}
+
 export interface TriageTrack {
     rank?: number;
     /** Absent on a dry run (nothing analyzed yet) */
@@ -91,6 +106,7 @@ export interface TriageTrack {
     } | null;
     reasons?: string[];
     lyrics?: LyricsAssessment;
+    lyricsAnalysis?: CompactLyricsAnalysis;
     error?: string;
 }
 
@@ -236,6 +252,25 @@ export function assessLyrics(
 
 function truncate(text: string, max: number): string {
     return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
+ * Compact `lyricsAnalysis` projection for triage reports so a 20-track folder stays
+ * within LLM context while surfacing themes, polarity, explicit level, richness and summary.
+ */
+export function summarizeLyricsAnalysis(analysis?: LyricsAnalysis): CompactLyricsAnalysis | undefined {
+    if (!analysis) return undefined;
+    const compact: CompactLyricsAnalysis = {
+        status: analysis.status,
+        vocabularyRichness: analysis.metrics?.vocabularyRichness ?? 0,
+    };
+    if (analysis.semantic) {
+        compact.themes = analysis.semantic.themes;
+        compact.polarity = analysis.semantic.polarity?.label;
+        compact.explicitLevel = analysis.semantic.explicitContent?.level;
+        compact.summary = analysis.semantic.summary;
+    }
+    return compact;
 }
 
 // ---------------------------------------------------------------------------
@@ -472,6 +507,9 @@ export async function triageDemoFolder(
                 : null,
             reasons: evaluation ? keyReasons(evaluation) : [],
             lyrics: assessLyrics(data.lyrics, evaluation, data.lyricsInfo),
+            ...(extractLyrics && data.lyricsAnalysis
+                ? { lyricsAnalysis: summarizeLyricsAnalysis(data.lyricsAnalysis) }
+                : {}),
         };
     });
 
