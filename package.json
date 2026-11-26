@@ -1,6 +1,6 @@
 {
   "name": "tag-per-track-mcp",
-  "version": "1.6.4",
+  "version": "1.7.0",
   "mcpName": "io.github.Lory97/tag-per-track-mcp",
   "description": "Sort and score music demos for AI agents: AI-music detection, A&R scoring, lyrics, artist stats.",
   "main": "build/index.js",

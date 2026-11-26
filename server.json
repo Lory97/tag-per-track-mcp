@@ -8,12 +8,12 @@
     "url": "https://github.com/Lory97/tag-per-track-mcp",
     "source": "github"
   },
-  "version": "1.6.4",
+  "version": "1.7.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "tag-per-track-mcp",
-      "version": "1.6.4",
+      "version": "1.7.0",
       "transport": {
         "type": "stdio"
       },

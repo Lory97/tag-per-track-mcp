@@ -9,8 +9,8 @@ This project is a local **Model Context Protocol (MCP)** server that allows AI a
 Enable an AI to "pay to listen" autonomously. When an AI agent wants to analyze a track, it uses this MCP server, which signs an EIP-3009 (USDC) payment authorization and instantly retrieves the enriched track metadata.
 
 ## 🚀 Features
-- **`analyze_audio` Tool (Canonical)**: Extracts BPM, Genre, Mood, Key, Instruments, production metrics, optional Lyrics (1 credit or 0.15 USDC standard / 2 credits or 0.25 USDC with lyrics), **AI-Generated Music Detection** (`ai_detection`: Suno, Udio, neural vocoders with `HUMAN`, `AI_GENERATED`, or `UNCERTAIN` verdicts) and the server-side **A&R evaluation** (`arEvaluation`: discovery / signing / beatmaker profiles).
-- **`analyze_audio_with_lyrics` Tool (Alias)**: Extracts complete musical metadata, transcribes full vocal lyrics, and returns AI origin integrity metrics (2 credits or 0.25 USDC).
+- **`analyze_audio` Tool (Canonical)**: Extracts BPM, Genre, Mood, Key, Instruments, production metrics, optional Lyrics + structured `lyricsAnalysis` (1 credit or 0.15 USDC standard / 2 credits or 0.25 USDC with lyrics), **AI-Generated Music Detection** (`ai_detection`: Suno, Udio, neural vocoders with `HUMAN`, `AI_GENERATED`, or `UNCERTAIN` verdicts) and the server-side **A&R evaluation** (`arEvaluation`: discovery / signing / beatmaker profiles).
+- **`analyze_audio_with_lyrics` Tool (Alias)**: Extracts complete musical metadata, transcribes full vocal lyrics, returns structured `lyricsAnalysis` (local metrics + semantic analysis), and returns AI origin integrity metrics (2 credits or 0.25 USDC).
 - **`analyze_audio_batch` Tool (Parallel Processing)**: Analyzes multiple music tracks concurrently with AI origin detection on every track, dramatically reducing turnaround time for albums and playlists.
 - **`triage_demo_folder` Tool (Demo Inbox Triage)**: Sorts a whole local folder of demos in one call: analysis, artist/title from `Artist - Title` file names or audio tags, Spotify traction, A&R scoring v2 re-computed with the traction, and a compact ranked report with buckets (`priority`, `listen`, `pass`, `ai_flagged`, `error`). Unreliable lyrics (instrumental, no voice, looping hallucination) are flagged instead of quoted.
 - **`lookup_artist_stats` Tool (A&R Traction)**: Fetches public Spotify streaming traction (monthly listeners, followers, popularity score, genres) for hybrid A&R qualification.
@@ -114,15 +114,23 @@ Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods,
     - `status`: `'SUCCESS'` | `'UNAVAILABLE'` | `'SKIPPED'`
     - `generator` / `watermarkDetected` (optional): identified generator, e.g. a Suno signature in the file metadata
   - `arEvaluation` (A&R scoring v2.2): `tier`, `audioType`, `suggestedProfile`, `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,beatmaker}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 70 % confidence (or a metadata watermark) blocks the track, 60-69 % flags it, 30-59 % is inconclusive.
-  - `lyricsInfo` (with `extractLyrics`): `language` detected by Whisper, `reliability` (`high`, `approximate`, `none`) and `avgLogprob`.
+  - `lyricsInfo` (with `extractLyrics`): `language` detected by the transcription engine, `reliability` (`high`, `approximate`, `none`) and `avgLogprob`.
+  - `lyricsAnalysis` (with `extractLyrics`, schema `v1.0`): structured lexical & semantic analysis (`status`: `'SUCCESS'` | `'SKIPPED'` | `'UNAVAILABLE'`, `skipReason`, `summaryLanguage`, `metrics`, and `semantic`).
 
 ### 2. `analyze_audio_with_lyrics`
-Analyzes an audio file to extract musical metadata, transcribe full vocal lyrics using AI, and evaluate AI Origin Integrity. Supports local audio files and remote URLs.
+Analyzes an audio file to extract musical metadata, transcribe full vocal lyrics using AI, return structured `lyricsAnalysis`, and evaluate AI Origin Integrity. Supports local audio files and remote URLs.
 
 - **Arguments**:
   - `filePath` (*string*, optional): Path to a local audio file on disk (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.aiff`).
   - `fileUrl` (*string*, optional): Direct URL of the audio file.
   *(Note: At least one of `filePath` or `fileUrl` must be provided).*
+
+- **Structured `lyricsAnalysis` Output**:
+  - `version`: `"1.0"`
+  - `status`: `'SUCCESS'` | `'SKIPPED'` (`'INSTRUMENTAL'` | `'EMPTY_LYRICS'` | `'TOO_SHORT'`) | `'UNAVAILABLE'`
+  - `summaryLanguage`: `'fr'` | `'en'`
+  - `metrics` (always computed locally, even when `status` is `'SKIPPED'` or `'UNAVAILABLE'`): `wordCount`, `uniqueWordCount`, `vocabularyRichness` (0–100), `repetitionRatio` (0–100), `hookCandidates` (`{ text, count }[]`), `wordsPerMinute`, `language`.
+  - `semantic` (present when `status === 'SUCCESS'`, otherwise `null`): `themes` (1–5 codes), `polarity` (`{ score, label }`), `emotions` (1–3 codes), `explicitContent` (`{ isExplicit, level }`), `narrativePerspective`, `summary`, `languageMix` (ISO codes when multilingual, e.g. `["gcf", "fr"]`).
 
 ### 3. `analyze_audio_batch`
 Analyzes multiple audio tracks in parallel (batch processing). Vastly reduces total execution time compared to sequential calls, with resilient partial reporting and AI origin detection on every track.
@@ -178,13 +186,15 @@ Pipeline: list the audio files → artist/title from an `Artist - Title` file na
   "ai": { "verdict": "HUMAN", "confidence": 90, "flag": "clear" },
   "traction": { "spotifyArtist": "Stone Mc", "monthlyListeners": 6, "followers": 36, "tier": "emerging" },
   "reasons": ["+production.loudness_ready(-9)", "+listening.strong_groove(1.6)"],
-  "lyrics": { "status": "ok", "excerpt": "..." }
+  "lyrics": { "status": "ok", "excerpt": "..." },
+  "lyricsAnalysis": { "status": "SUCCESS", "themes": ["love", "nostalgia"], "polarity": "positive", "explicitLevel": "none", "vocabularyRichness": 50, "summary": "..." }
 }
 ```
   - `bucket`: `priority` (top/high priority), `listen` (medium), `pass` (low), `ai_flagged` (confirmed or suspected AI-generated), `error` (unreadable or rejected file), `not_analyzed` (see below).
   - **Credits exhausted / invalid key**: as soon as the API answers "Insufficient studio credits" (HTTP 402) or "Invalid API key" (HTTP 401), the remaining files are not sent. The report then carries `halted: { reason, notAnalyzed }`, the affected tracks are in the `not_analyzed` bucket, and only the successful analyses are counted in `estimatedCost`. The same stop rule applies to `analyze_audio_batch` (`skipped` count and `haltReason`).
   - `ai.flag`: `blocked` (confirmed AI), `suspected` (to verify by ear), `uncertain`, `clear`, `unchecked`.
   - `lyrics.status`: `ok`, `approximate` (low-confidence transcription reported by the API, typically a language Whisper does not support such as Creole, transcribed phonetically), `instrumental`, `no_vocals_detected` or `suspect_repetition` (a short phrase looping, typical of a Whisper hallucination). `lyrics.language` is the language detected by Whisper. Only `ok` lyrics should be quoted.
+  - `lyricsAnalysis`: included when `extractLyrics: true` and returned by the API — compact summary with `status`, `themes`, `polarity` label, `explicitLevel`, `vocabularyRichness`, and `summary`.
   - The report header gives `buckets` counts, `estimatedCost`, `scoringVersion`, `elapsedSeconds` and `notes` (tracks over the limit, artists not found...).
   - `estimatedCost` is expressed in the unit the account pays with: `{ "label": "8 studio credits", "studioCredits": 8 }` with a Studio API key, `{ "label": "1.2 USDC", "usdc": 1.2 }` with a wallet. Both are given only when no authentication is configured.
 
