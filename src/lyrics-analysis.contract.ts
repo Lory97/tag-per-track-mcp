@@ -9,6 +9,33 @@
 
 export const LYRICS_ANALYSIS_VERSION = '1.0' as const;
 
+export type TranscriptionProviderName = 'whisper' | 'gemini-transcribe' | 'gemini-multimodal';
+
+export type LyricsReliability = 'high' | 'approximate' | 'none';
+
+/**
+ * Transcription metadata returned alongside `lyrics` and `lyricsAnalysis`.
+ *
+ * Language normalization:
+ * - Standard languages keep lowercase provider names (e.g. "french", "english", "spanish").
+ * - French-based Creoles are normalized to stable ISO codes: "gcf" (Guadeloupean/Martinican),
+ *   "gcr" (Guianese), "ht" (Haitian), "rcf" (Réunion), "crs" (Seychellois), "mfe" (Mauritian),
+ *   and "cpf" (generic French-based Creole when no regional variety is identified).
+ *
+ * Reliability capping:
+ * - Capped to "approximate" when the detected language is a Creole or when multiple languages
+ *   are mixed (`languageMix.length > 1`).
+ */
+export interface LyricsInfo {
+  language: string | null;
+  reliability: LyricsReliability;
+  avgLogprob: number | null;
+  /** Transcription provider actually used to produce the lyrics (primary or fallback). */
+  provider?: TranscriptionProviderName;
+  /** True when the primary transcription provider failed and the fallback provider succeeded. */
+  fallbackUsed?: boolean;
+}
+
 export type LyricsAnalysisStatus = 'SUCCESS' | 'SKIPPED' | 'UNAVAILABLE';
 
 export type LyricsSkipReason = 'INSTRUMENTAL' | 'EMPTY_LYRICS' | 'TOO_SHORT';

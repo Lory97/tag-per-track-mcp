@@ -6,7 +6,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { privateKeyToAccount } from "viem/accounts";
 import { type Hex } from "viem";
-import type { LyricsAnalysis } from "./lyrics-analysis.contract.js";
+import type { LyricsAnalysis, LyricsInfo } from "./lyrics-analysis.contract.js";
 
 export * from "./lyrics-analysis.contract.js";
 
@@ -142,12 +142,8 @@ export interface AudioAnalysisResult {
     moods?: Array<{ label: string; score?: number; confidence?: number }> | string[];
     instruments?: Array<{ label: string; score?: number; confidence?: number }> | string[];
     lyrics?: string;
-    /** Returned with lyrics: Whisper language and transcription reliability */
-    lyricsInfo?: {
-        language: string | null;
-        reliability: 'high' | 'approximate' | 'none';
-        avgLogprob: number | null;
-    };
+    /** Returned with lyrics: transcription language, reliability, active provider and fallback status */
+    lyricsInfo?: LyricsInfo;
     /** Returned with lyrics: local lexical metrics + semantic analysis */
     lyricsAnalysis?: LyricsAnalysis;
     /** Share of the analyzed window with a detected voice (0-1) */
