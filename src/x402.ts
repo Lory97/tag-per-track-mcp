@@ -7,8 +7,10 @@ import { promisify } from 'util';
 import { privateKeyToAccount } from "viem/accounts";
 import { type Hex } from "viem";
 import type { LyricsAnalysis, LyricsInfo } from "./lyrics-analysis.contract.js";
+import type { ArNarrativeRecommendations } from "./ar-recommendation.contract.js";
 
 export * from "./lyrics-analysis.contract.js";
+export * from "./ar-recommendation.contract.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -131,6 +133,7 @@ export interface ArEvaluation {
         isGem: boolean;
         recommendation: string;
     }>;
+    narrative?: ArNarrativeRecommendations;
 }
 
 export interface AudioAnalysisResult {

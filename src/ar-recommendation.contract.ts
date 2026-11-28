@@ -1,0 +1,80 @@
+/**
+ * Canonical contract for AI-enriched A&R recommendations (`arEvaluation.narrative`).
+ *
+ * Source of truth: `/contracts/ar-recommendation.contract.ts` (root workspace).
+ * Each independent repository (`backend/`, `frontend/`, `mcp/`, `agentkit/`) keeps a
+ * verbatim copy so builds, Docker images, and NPM packages remain self-contained.
+ * Do not diverge from this file without updating the canonical contract and all mirrors.
+ */
+
+export const AR_RECOMMENDATION_VERSION = '1.0' as const;
+
+export type ArRecommendationStatus = 'SUCCESS' | 'SKIPPED' | 'FALLBACK';
+
+export type ArRecommendationSkipReason = 'DISABLED' | 'NO_API_KEY' | 'AI_BLOCKED' | 'OPT_OUT';
+
+export type ArRecommendationLanguage = 'fr' | 'en';
+
+export interface ArProfileRecommendationCopy {
+  /** 2–3 concise, factual A&R sentences tailored to the track & profile. */
+  summary: string;
+  /** Exactly 2 concrete, actionable next steps for this profile. */
+  actionPoints: [string, string];
+}
+
+export interface ArProfileBilingualRecommendation {
+  fr: ArProfileRecommendationCopy;
+  en: ArProfileRecommendationCopy;
+}
+
+export interface ArNarrativeRecommendations {
+  version: typeof AR_RECOMMENDATION_VERSION;
+  status: ArRecommendationStatus;
+  /** Present only when status === 'SKIPPED', otherwise null. */
+  skipReason: ArRecommendationSkipReason | null;
+  /** Model identifier actually used (e.g. 'gemini-3.5-flash-lite'), null when not called. */
+  model: string | null;
+  /**
+   * Deterministic fingerprint of the A&R decision state (tier | aiGate | monthlyListeners | 3 legacy codes).
+   * Clients render `profiles` only when `stateKey` matches the current evaluation state,
+   * otherwise they transparently fall back to the legacy template.
+   */
+  stateKey: string;
+  /** Present only when status === 'SUCCESS', otherwise null. */
+  profiles: {
+    discovery: ArProfileBilingualRecommendation;
+    signing: ArProfileBilingualRecommendation;
+    beatmaker: ArProfileBilingualRecommendation;
+  } | null;
+}
+
+export interface ArRecommendationStateInput {
+  tier: string;
+  aiGate: { blocked: boolean; suspected?: boolean };
+  metrics?: { monthlyListeners: number | null };
+  profiles: {
+    discovery: { recommendation: string };
+    signing: { recommendation: string };
+    beatmaker: { recommendation: string };
+  };
+}
+
+/**
+ * Computes a stable state fingerprint for an A&R evaluation so clients can verify
+ * whether stored narrative copy is still aligned with the active score & artist stats.
+ */
+export function computeArRecommendationStateKey(ev: ArRecommendationStateInput): string {
+  const gate = ev.aiGate.blocked ? 'blocked' : ev.aiGate.suspected ? 'suspected' : 'ok';
+  const listeners =
+    typeof ev.metrics?.monthlyListeners === 'number' && Number.isFinite(ev.metrics.monthlyListeners)
+      ? String(ev.metrics.monthlyListeners)
+      : 'none';
+  return [
+    ev.tier,
+    gate,
+    listeners,
+    ev.profiles.discovery.recommendation,
+    ev.profiles.signing.recommendation,
+    ev.profiles.beatmaker.recommendation,
+  ].join('|');
+}
