@@ -8,9 +8,13 @@ import { privateKeyToAccount } from "viem/accounts";
 import { type Hex } from "viem";
 import type { LyricsAnalysis, LyricsInfo } from "./lyrics-analysis.contract.js";
 import type { ArNarrativeRecommendations } from "./ar-recommendation.contract.js";
+import type { TrackStructure } from "./track-structure.contract.js";
 
 export * from "./lyrics-analysis.contract.js";
 export * from "./ar-recommendation.contract.js";
+export * from "./track-structure.contract.js";
+export * from "./batch-summary.contract.js";
+export * from "./track-action.contract.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -149,6 +153,8 @@ export interface AudioAnalysisResult {
     lyricsInfo?: LyricsInfo;
     /** Returned with lyrics: local lexical metrics + semantic analysis */
     lyricsAnalysis?: LyricsAnalysis;
+    /** Returned with lyrics (multimodal): song sections and recommended short-form hook window */
+    trackStructure?: TrackStructure;
     /** Share of the analyzed window with a detected voice (0-1) */
     voice?: { ratio: number };
     aiDetection?: AiDetectionResult;
