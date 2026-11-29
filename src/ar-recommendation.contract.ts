@@ -9,7 +9,12 @@
 
 export const AR_RECOMMENDATION_VERSION = '1.0' as const;
 
-export type ArRecommendationStatus = 'SUCCESS' | 'SKIPPED' | 'FALLBACK';
+/**
+ * `PENDING`: the analysis was saved and the narrative is generated on demand, outside the paid request:
+ * fetch it with `POST /api/analyses/{analysisId}/narrative` (web sessions). Analyses sent with
+ * `x-no-persist`, Studio API keys and x402 payments still receive it in the analysis response.
+ */
+export type ArRecommendationStatus = 'SUCCESS' | 'SKIPPED' | 'FALLBACK' | 'PENDING';
 
 export type ArRecommendationSkipReason = 'DISABLED' | 'NO_API_KEY' | 'AI_BLOCKED' | 'OPT_OUT';
 
