@@ -40,6 +40,12 @@ export interface ArNarrativeRecommendations {
    * otherwise they transparently fall back to the legacy template.
    */
   stateKey: string;
+  /**
+   * True when a regeneration (e.g. after an artist link change) failed and the previous SUCCESS copy was kept.
+   * Its `stateKey` then no longer matches the current evaluation: clients show the legacy template and a
+   * discreet "refresh" hint instead of the stale copy. Absent otherwise.
+   */
+  stale?: boolean;
   /** Present only when status === 'SUCCESS', otherwise null. */
   profiles: {
     discovery: ArProfileBilingualRecommendation;
