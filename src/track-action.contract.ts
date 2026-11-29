@@ -11,7 +11,12 @@ export const TRACK_ACTION_VERSION = '1.0' as const;
 
 export type TrackActionStatus = 'SUCCESS' | 'FALLBACK' | 'SKIPPED';
 
-export type TrackActionSkipReason = 'DISABLED' | 'NO_API_KEY' | 'AI_BLOCKED';
+/**
+ * - `AI_BLOCKED`: the saved analysis has a confirmed AI-origin gate (sync pitch / beatmaker pack refused).
+ * - `VERIFICATION_REQUIRED`: sync pitch / beatmaker pack requested on a client-supplied snapshot, whose
+ *   AI gate cannot be verified server-side; send the `analysisId` of a saved analysis instead.
+ */
+export type TrackActionSkipReason = 'DISABLED' | 'NO_API_KEY' | 'AI_BLOCKED' | 'VERIFICATION_REQUIRED';
 
 export const TRACK_ACTION_TYPES = [
   'artist_feedback',
