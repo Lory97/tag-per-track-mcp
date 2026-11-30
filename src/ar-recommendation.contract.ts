@@ -40,7 +40,8 @@ export interface ArNarrativeRecommendations {
   /** Model identifier actually used (e.g. 'gemini-3.5-flash-lite'), null when not called. */
   model: string | null;
   /**
-   * Deterministic fingerprint of the A&R decision state (tier | aiGate | monthlyListeners | 3 legacy codes).
+   * Deterministic fingerprint of the A&R decision state (tier | aiGate | monthlyListeners | recommendation codes of
+   * discovery, signing and artist).
    * Clients render `profiles` only when `stateKey` matches the current evaluation state,
    * otherwise they transparently fall back to the legacy template.
    */
@@ -55,7 +56,7 @@ export interface ArNarrativeRecommendations {
   profiles: {
     discovery: ArProfileBilingualRecommendation;
     signing: ArProfileBilingualRecommendation;
-    beatmaker: ArProfileBilingualRecommendation;
+    artist: ArProfileBilingualRecommendation;
   } | null;
 }
 
@@ -66,7 +67,7 @@ export interface ArRecommendationStateInput {
   profiles: {
     discovery: { recommendation: string };
     signing: { recommendation: string };
-    beatmaker: { recommendation: string };
+    artist: { recommendation: string };
   };
 }
 
@@ -86,6 +87,6 @@ export function computeArRecommendationStateKey(ev: ArRecommendationStateInput):
     listeners,
     ev.profiles.discovery.recommendation,
     ev.profiles.signing.recommendation,
-    ev.profiles.beatmaker.recommendation,
+    ev.profiles.artist.recommendation,
   ].join('|');
 }

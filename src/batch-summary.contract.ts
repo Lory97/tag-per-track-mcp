@@ -13,7 +13,7 @@ export type BatchSummaryStatus = 'SUCCESS' | 'FALLBACK' | 'SKIPPED';
 
 export type BatchSummarySkipReason = 'DISABLED' | 'NO_API_KEY' | 'INSUFFICIENT_TRACKS';
 
-export type BatchSummaryProfile = 'discovery' | 'signing' | 'beatmaker';
+export type BatchSummaryProfile = 'discovery' | 'signing' | 'artist';
 
 export type BatchSummaryLanguage = 'fr' | 'en';
 

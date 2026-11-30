@@ -34,7 +34,7 @@ export const ARTIST_FEEDBACK_STANCES = [
 
 export type ArtistFeedbackStance = (typeof ARTIST_FEEDBACK_STANCES)[number];
 
-export type TrackActionProfile = 'discovery' | 'signing' | 'beatmaker';
+export type TrackActionProfile = 'discovery' | 'signing' | 'artist';
 
 export type TrackActionLanguage = 'fr' | 'en';
 
