@@ -212,11 +212,11 @@ cmd_publish() {
   else
     run npm publish
     if [ $dry = 0 ]; then
-      # The CDN can answer 404 for about a minute after a publish.
+      # npm can take several minutes to process a new version ("being processed"), the CDN answers 404 meanwhile.
       local tries=0
       until npm_has_version "$version"; do
         tries=$((tries + 1))
-        [ $tries -le 18 ] || die "$PKG@$version still not visible on npm after 3 minutes"
+        [ $tries -le 36 ] || die "$PKG@$version still not visible on npm after 6 minutes (re-run publish: done steps are skipped)"
         sleep 10
       done
       ok "$PKG@$version is on npm"
@@ -231,7 +231,13 @@ cmd_publish() {
     run mcp-publisher login github
     run mcp-publisher publish
     if [ $dry = 0 ]; then
-      registry_has_version "$version" || die "$REGISTRY_NAME $version not found in the registry after publish"
+      # The registry search can miss a version for a short while after it was published.
+      local tries=0
+      until registry_has_version "$version"; do
+        tries=$((tries + 1))
+        [ $tries -le 12 ] || die "$REGISTRY_NAME $version still not found in the registry after 2 minutes (re-run publish: done steps are skipped)"
+        sleep 10
+      done
       ok "$REGISTRY_NAME $version is in the registry"
     fi
   fi
