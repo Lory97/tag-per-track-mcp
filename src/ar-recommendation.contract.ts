@@ -67,6 +67,8 @@ export interface ArNarrativeRecommendations {
 
 export interface ArRecommendationStateInput {
   tier: string;
+  /** An instrumental adds a segment: the narrative must not speak of a voice or lyrics */
+  audioType?: string;
   aiGate: { blocked: boolean; suspected?: boolean };
   metrics?: { monthlyListeners: number | null };
   profiles: {
@@ -93,5 +95,7 @@ export function computeArRecommendationStateKey(ev: ArRecommendationStateInput):
     ev.profiles.discovery.recommendation,
     ev.profiles.signing.recommendation,
     ev.profiles.artist.recommendation,
+    // Only instrumentals add a segment, so the keys of the narratives already stored for sung tracks do not change
+    ...(ev.audioType === 'instrumental' ? ['instrumental'] : []),
   ].join('|');
 }
