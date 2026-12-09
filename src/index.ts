@@ -11,8 +11,8 @@ import {
 import * as fs from 'fs';
 import { fileURLToPath } from 'url';
 import * as dotenv from 'dotenv';
-import { analyzeAudio, analyzeAudioBatch, type BatchTrackItem, type AuthConfig } from './x402.js';
-import { triageDemoFolder, TRIAGE_DEFAULT_MAX_TRACKS, TRIAGE_HARD_MAX_TRACKS, type TriageProfile } from './triage.js';
+import { analyzeAudio, analyzeAudioBatch, parseDeclaredAudioType, type BatchTrackItem, type AuthConfig } from './x402.js';
+import { triageDemoFolder, parseTriageProfile, TRIAGE_DEFAULT_MAX_TRACKS, TRIAGE_HARD_MAX_TRACKS } from './triage.js';
 import { paymentModeFor, pricingNote, trackPrice } from './pricing.js';
 
 dotenv.config({ quiet: true });
@@ -94,6 +94,18 @@ const server = new Server(
   }
 );
 
+const AUDIO_TYPE_DESCRIPTION =
+  "Optional audio type, when you know it: 'instrumental' (a beat, a type beat, a track without voice) or 'vocal'. " +
+  "The declared type wins over the voice detection, which can mistake a lead synth or guitar for a voice. " +
+  "'auto' (default) lets the analysis decide from the voice detection and the track title ('type beat', 'instrumental'... mark an instrumental). " +
+  "It sets arEvaluation.audioType (audioTypeSource: 'declared'), the tags and the lyrics guard, never the score.";
+
+const audioTypeSchema = (description = AUDIO_TYPE_DESCRIPTION) => ({
+  type: "string",
+  enum: ["auto", "vocal", "instrumental"],
+  description,
+});
+
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   // Prices are described in the unit the configured account pays with (credits or USDC)
   const mode = paymentModeFor(resolveAuthMode().type);
@@ -101,7 +113,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
     tools: [
       {
         name: "analyze_audio",
-        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection verdict (HUMAN vs AI_GENERATED Suno/Udio neural vocoder risk with confidence index in 'ai_detection'), explainable A&R scoring v2 in 'arEvaluation' (discovery / signing / beatmaker profiles, AI gate, vocal vs instrumental), and optionally vocal lyrics with structured 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix) when 'extractLyrics: true'. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
+        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection verdict (HUMAN vs AI_GENERATED Suno/Udio neural vocoder risk with confidence index in 'ai_detection'), explainable A&R scoring v2.3 in 'arEvaluation' (label readings 'discovery' and 'signing', the 'artist' pre-release check of the artist's own track, AI gate, vocal vs instrumental and where that type comes from), and optionally vocal lyrics with structured 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix) when 'extractLyrics: true'. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
         inputSchema: {
           type: "object",
           properties: {
@@ -116,7 +128,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             extractLyrics: {
               type: "boolean",
               description: `Optional: Set to true to transcribe vocal lyrics and return structured 'lyricsAnalysis' (local metrics and semantic analysis) in addition to metadata. Costs ${trackPrice(mode, true)} instead of ${trackPrice(mode, false)}.`
-            }
+            },
+            audioType: audioTypeSchema()
           }
         }
       },
@@ -133,7 +146,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             fileUrl: {
               type: "string",
               description: "The direct publicly accessible URL (HTTP/HTTPS or IPFS) of the audio file to analyze."
-            }
+            },
+            audioType: audioTypeSchema()
           }
         }
       },
@@ -149,9 +163,12 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
             },
             profile: {
               type: "string",
-              enum: ["discovery", "signing", "beatmaker", "auto"],
-              description: "Scoring profile used for the ranking: 'discovery' (A&R scout, default: an unknown artist is never penalized), 'signing' (label head, weighs streaming traction), 'beatmaker' (instrumentals), 'auto' (beatmaker for instrumentals, discovery otherwise)."
+              enum: ["discovery", "signing", "artist", "auto"],
+              description: "Scoring profile used for the ranking: 'discovery' (A&R scout, default: an unknown artist is never penalized), 'signing' (label head, weighs streaming traction), 'artist' (pre-release check of an artist's own tracks: production and listening only, the audience never weighs), 'auto' (artist for instrumentals, discovery otherwise)."
             },
+            audioType: audioTypeSchema(
+              "Optional audio type declared for every file of the folder: 'instrumental' for a folder of beats, 'vocal' for sung tracks, 'auto' (default) to let the analysis decide per track from the voice detection and the title. Never changes the score."
+            ),
             extractLyrics: {
               type: "boolean",
               description: `Also transcribe lyrics (${trackPrice(mode, true)} per track instead of ${trackPrice(mode, false)}). Default false.`
@@ -203,7 +220,8 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
                   extractLyrics: {
                     type: "boolean",
                     description: `Whether to extract vocal lyrics for this specific track (${trackPrice(mode, true)} instead of ${trackPrice(mode, false)}).`
-                  }
+                  },
+                  audioType: audioTypeSchema("Optional audio type of this track ('auto', 'vocal' or 'instrumental'), overrides the batch-level audioType.")
                 }
               }
             },
@@ -221,6 +239,9 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
               type: "boolean",
               description: `Optional global flag: set to true to transcribe and extract vocal lyrics for all tracks in this batch (${trackPrice(mode, true)} per track). Default is false (${trackPrice(mode, false)} per track).`
             },
+            audioType: audioTypeSchema(
+              "Optional audio type declared for every track of the batch ('auto', 'vocal' or 'instrumental'; a track's own audioType wins). The declared type wins over the voice detection and never changes the score."
+            ),
             concurrency: {
               type: "number",
               description: "Maximum number of simultaneous parallel requests (1 to 5, default is 4 to respect API rate limits)."
@@ -263,6 +284,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const args = (request.params.arguments || {}) as {
       folderPath?: string;
       profile?: string;
+      audioType?: string;
       extractLyrics?: boolean;
       recursive?: boolean;
       maxTracks?: number;
@@ -275,9 +297,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     if (!folderPath) {
       throw new Error("Missing required parameter 'folderPath': the local folder containing the demo files.");
     }
-    const profile: TriageProfile = ['discovery', 'signing', 'beatmaker', 'auto'].includes(args.profile || '')
-      ? (args.profile as TriageProfile)
-      : 'discovery';
+    const profile = parseTriageProfile(args.profile);
 
     const auth = resolveAuthMode();
     if (auth.type === 'NONE' && !args.dryRun) {
@@ -308,6 +328,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
         {
           folderPath,
           profile,
+          audioType: parseDeclaredAudioType(args.audioType),
           paymentMode: paymentModeFor(auth.type),
           extractLyrics: Boolean(args.extractLyrics),
           recursive: Boolean(args.recursive),
@@ -426,29 +447,38 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   if (toolName === "analyze_audio_batch") {
 
     const args = (request.params.arguments || {}) as {
-      tracks?: Array<{ filePath?: string; fileUrl?: string; extractLyrics?: boolean }>;
+      tracks?: Array<{ filePath?: string; fileUrl?: string; extractLyrics?: boolean; audioType?: string }>;
       filePaths?: string[];
       fileUrls?: string[];
       extractLyrics?: boolean;
+      audioType?: string;
       concurrency?: number;
     };
 
     const tracksToProcess: BatchTrackItem[] = [];
+    const batchAudioType = parseDeclaredAudioType(args.audioType);
 
     if (Array.isArray(args.tracks) && args.tracks.length > 0) {
-      tracksToProcess.push(...args.tracks);
+      for (const track of args.tracks) {
+        tracksToProcess.push({
+          filePath: track?.filePath,
+          fileUrl: track?.fileUrl,
+          extractLyrics: track?.extractLyrics,
+          audioType: parseDeclaredAudioType(track?.audioType) ?? batchAudioType,
+        });
+      }
     }
     if (Array.isArray(args.filePaths)) {
       for (const fp of args.filePaths) {
         if (typeof fp === 'string' && fp.trim()) {
-          tracksToProcess.push({ filePath: fp.trim() });
+          tracksToProcess.push({ filePath: fp.trim(), audioType: batchAudioType });
         }
       }
     }
     if (Array.isArray(args.fileUrls)) {
       for (const fu of args.fileUrls) {
         if (typeof fu === 'string' && fu.trim()) {
-          tracksToProcess.push({ fileUrl: fu.trim() });
+          tracksToProcess.push({ fileUrl: fu.trim(), audioType: batchAudioType });
         }
       }
     }
@@ -505,10 +535,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     throw new Error(`Unknown tool: ${toolName}`);
   }
 
-  const { filePath, fileUrl, extractLyrics } = (request.params.arguments || {}) as {
+  const { filePath, fileUrl, extractLyrics, audioType } = (request.params.arguments || {}) as {
     filePath?: string;
     fileUrl?: string;
     extractLyrics?: boolean;
+    audioType?: string;
   };
 
   if (!filePath && !fileUrl) {
@@ -531,7 +562,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
   }
 
   try {
-    const data = await analyzeAudio({ filePath, fileUrl }, auth, API_URL, shouldExtractLyrics);
+    const data = await analyzeAudio(
+      { filePath, fileUrl, audioType: parseDeclaredAudioType(audioType) },
+      auth,
+      API_URL,
+      shouldExtractLyrics
+    );
     return {
       content: [
         {
@@ -626,12 +662,33 @@ server.setRequestHandler(ListPromptsRequestSchema, async () => {
           },
           {
             name: "profile",
-            description: "'discovery' (A&R scout, default), 'signing' (label head, weighs streaming traction), 'beatmaker' or 'auto'",
+            description: "'discovery' (A&R scout, default), 'signing' (label head, weighs streaming traction), 'artist' (pre-release check, audience never weighs) or 'auto' (artist for instrumentals)",
             required: false
           },
           {
             name: "extract_lyrics",
             description: `Set to 'true' to also transcribe lyrics (${trackPrice(mode, true)} per track instead of ${trackPrice(mode, false)})`,
+            required: false
+          }
+        ]
+      },
+      {
+        name: "prerelease_check",
+        description: "Pre-release check of an artist's own unreleased track: one analyze_audio call read through the 'artist' profile, then a verdict (ready to release, needs polish, master to redo, energy to lift), a frank opinion, concrete mix and master fixes when needed, and where the track can find its audience. Streaming traction never weighs.",
+        arguments: [
+          {
+            name: "audio_source",
+            description: "Path to a local audio file on disk (.mp3, .wav, .flac, .m4a, .aiff) or remote public URL of the track",
+            required: true
+          },
+          {
+            name: "audio_type",
+            description: "'instrumental' for a beat or a track without voice, 'vocal' for a sung or rapped track, 'auto' (default) to let the analysis decide",
+            required: false
+          },
+          {
+            name: "extract_lyrics",
+            description: `Set to 'true' to also transcribe and analyze the lyrics (${trackPrice(mode, true)} instead of ${trackPrice(mode, false)})`,
             required: false
           }
         ]
@@ -701,7 +758,7 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
   if (name === "triage_demos") {
     const folder = args?.folder_path || "<path/to/demo/folder>";
     const focus = args?.label_focus?.trim() || "";
-    const profile = ['discovery', 'signing', 'beatmaker', 'auto'].includes(args?.profile || '') ? args!.profile! : 'discovery';
+    const profile = parseTriageProfile(args?.profile);
     const extractLyrics = args?.extract_lyrics === "true" || args?.extract_lyrics === "1";
 
     return {
@@ -726,10 +783,50 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
               `Rules:\n` +
               `- Costs: quote estimatedCost.label as is (studio credits when the account pays with a Studio API key). Never convert it or mention another currency.\n` +
               `- Origin column: derive it from ai.flag, never from the raw ai.verdict: "clear" -> Human, "uncertain" -> Inconclusive (confidence %, omitted when 0), "suspected" -> AI suspected (confidence %), "blocked" -> AI confirmed (confidence %, generator), "unchecked" -> Not checked. An AI_GENERATED verdict under 60 % is inconclusive: never write "AI" for it.\n` +
-              `- Reason and recommendation fields are codes (e.g. "+listening.high_engagement", "production.clipping", "listen_first_gem"): translate them into plain language, never show them raw.\n` +
+              `- Reason and recommendation fields are codes (e.g. "+listening.high_engagement", "production.clipping", "listen_first_gem", "ready_to_release"): translate them into plain language, never show them raw.\n` +
+              `- audio.audioType "instrumental" (audio.audioTypeSource: "declared", "title" or "detected") is never judged on a voice or lyrics.\n` +
               `- Only quote lyrics whose lyrics.status is "ok". "approximate" means the singing was transcribed with low confidence (typically a language Whisper does not support, such as Creole): write "approximate transcription" and never quote it. "instrumental", "no_vocals_detected" and "suspect_repetition" mean there is no reliable transcription: say so without quoting.\n` +
               `- Unknown Spotify traction is not a weakness: the artist may simply be new.\n` +
               `- The score ranks demos to listen to; it never replaces listening.`
+          }
+        }
+      ]
+    };
+  }
+
+  if (name === "prerelease_check") {
+    const source = args?.audio_source || "<path/to/audio>";
+    const audioType = parseDeclaredAudioType(args?.audio_type?.trim());
+    const extractLyrics = args?.extract_lyrics === "true" || args?.extract_lyrics === "1";
+    const callArgs = [
+      `extractLyrics: ${extractLyrics}`,
+      ...(audioType && audioType !== 'auto' ? [`audioType: "${audioType}"`] : []),
+    ].join(', ');
+
+    return {
+      description: `Pre-release check for "${source}"`,
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `You help an independent artist decide whether their own unreleased track is ready to release.\n` +
+              `Check the track "${source}". Answer in the language of the user and speak to the artist directly.\n\n` +
+              `Protocol:\n` +
+              `1. Call \`analyze_audio\` ONCE on "${source}" with ${callArgs}. Do not display the raw JSON.\n` +
+              `2. Read the 'artist' profile: arEvaluation.profiles.artist (score /100, priority, recommendation). It weighs production and listening only: the size of the audience never counts.\n` +
+              `3. Answer with these blocks:\n` +
+              `   - Verdict: one line from the recommendation code ("ready_to_release": ready to release; "polish": good foundation, a few finishing touches; "fix_master": the master is not at streaming level yet, rework it first; "boost_energy": the mix holds up, the energy, groove or hook needs lifting; "ai_blocked" / "ai_check": AI origin flagged), with the score.\n` +
+              `   - Frank opinion: 2 or 3 sentences. When arEvaluation.narrative.status is "SUCCESS", start from narrative.profiles.artist in the user's language (fr or en): summary and actionPoints.\n` +
+              `   - Mix & master: only when the production reasons call for it (subScores.production.reasons, with the production measurements), concrete fixes in plain words. Say nothing here when the master is fine.\n` +
+              `   - Where it can land: genre, moods and BPM, the kinds of playlists or listening contexts (narrative.profiles.artist.audience when present), and arEvaluation.marketplaceTags as ready-to-copy tags.\n` +
+              (extractLyrics ? `   - Lyrics: themes and hook from lyricsAnalysis, only when lyricsInfo.reliability is "high".\n` : ``) +
+              `\nRules:\n` +
+              `- Reason and recommendation fields are codes: translate them into plain language, never show them raw.\n` +
+              `- When arEvaluation.audioType is "instrumental", never comment on a voice or lyrics. If the type looks wrong to the artist, they can declare it (audioType) on their next analysis.\n` +
+              `- Never predict streams, chart positions or revenue: the audience line is a direction, not a forecast.\n` +
+              `- Mention the AI origin only when arEvaluation.aiGate is blocked or suspected, briefly and without lecturing.\n` +
+              `- The score is a reading of the measurements; it never replaces listening.`
           }
         }
       ]

@@ -18,12 +18,28 @@ export * from "./track-action.contract.js";
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * Audio type declared by the sender. `vocal` or `instrumental` wins over the voice detection (which can mistake a
+ * lead synth or guitar for a voice); `auto` (or absent) lets the API decide from the voice detection and the title.
+ */
+export type DeclaredAudioType = 'auto' | 'vocal' | 'instrumental';
+export const DECLARED_AUDIO_TYPES: DeclaredAudioType[] = ['auto', 'vocal', 'instrumental'];
+
+/** Returns the value when it is a valid declared audio type, otherwise undefined. */
+export function parseDeclaredAudioType(value: unknown): DeclaredAudioType | undefined {
+    return typeof value === 'string' && (DECLARED_AUDIO_TYPES as string[]).includes(value)
+        ? (value as DeclaredAudioType)
+        : undefined;
+}
+
 export interface AudioInput {
     fileUrl?: string;
     filePath?: string;
     /** Optional artist / title hints (ID3 tags, email sender): stored with the analysis instead of the file name guess */
     artist?: string;
     trackTitle?: string;
+    /** Optional declared audio type (see DeclaredAudioType) */
+    audioType?: DeclaredAudioType;
 }
 
 export type AuthConfig =
@@ -36,6 +52,7 @@ export interface BatchTrackItem {
     extractLyrics?: boolean;
     artist?: string;
     trackTitle?: string;
+    audioType?: DeclaredAudioType;
 }
 
 export interface BatchTrackResult {
@@ -113,8 +130,12 @@ export interface AiDetectionResult {
     watermarkDetected?: boolean;
 }
 
-/** A&R scoring v2 returned by the API (see backend src/scoring/ar-scoring.ts) */
-export type ArProfile = 'discovery' | 'signing' | 'beatmaker';
+/**
+ * A&R scoring v2.3 returned by the API (see backend src/scoring/ar-scoring.ts).
+ * discovery / signing: label readings; artist: pre-release check of the artist's own track (production and listening only).
+ */
+export type ArProfile = 'discovery' | 'signing' | 'artist';
+export const AR_PROFILES: ArProfile[] = ['discovery', 'signing', 'artist'];
 
 export interface ArReason {
     code: string;
@@ -126,6 +147,9 @@ export interface ArEvaluation {
     version: string;
     tier: 'unknown' | 'emerging' | 'rising' | 'established';
     audioType: 'vocal' | 'instrumental' | 'unknown';
+    /** Where audioType comes from: declared by the sender, read from the track title, or detected from the voice */
+    audioTypeSource?: 'declared' | 'title' | 'detected';
+    /** artist for instrumentals, discovery otherwise */
     suggestedProfile: ArProfile;
     marketplaceTags: string[];
     aiGate: { blocked: boolean; uncertain: boolean; suspected?: boolean; reason?: ArReason };
@@ -388,18 +412,21 @@ export function buildTargetUrl(apiUrl: string, extractLyrics: boolean): string {
  * @param extractLyrics Whether to extract vocal lyrics in addition to metadata.
  * @returns The analysis result JSON.
  */
-type TrackHints = { artist?: string; trackTitle?: string };
+type TrackHints = { artist?: string; trackTitle?: string; audioType?: 'vocal' | 'instrumental' };
 
-function buildTrackHints(input: AudioInput): TrackHints {
+export function buildTrackHints(input: AudioInput): TrackHints {
     const hints: TrackHints = {};
     if (input.artist?.trim()) hints.artist = input.artist.trim();
     if (input.trackTitle?.trim()) hints.trackTitle = input.trackTitle.trim();
+    // 'auto' is the API default: only an explicit type is sent
+    if (input.audioType === 'vocal' || input.audioType === 'instrumental') hints.audioType = input.audioType;
     return hints;
 }
 
 function appendTrackHints(formData: FormData, hints: TrackHints): void {
     if (hints.artist) formData.append('artist', hints.artist);
     if (hints.trackTitle) formData.append('trackTitle', hints.trackTitle);
+    if (hints.audioType) formData.append('audioType', hints.audioType);
 }
 
 export async function analyzeAudio(
@@ -900,6 +927,7 @@ export async function analyzeAudioBatch(
                         fileUrl: trackItem.fileUrl,
                         artist: trackItem.artist,
                         trackTitle: trackItem.trackTitle,
+                        audioType: trackItem.audioType,
                     },
                     auth,
                     apiUrl,

@@ -9,7 +9,7 @@ This project is a local **Model Context Protocol (MCP)** server that allows AI a
 Enable an AI to "pay to listen" autonomously. When an AI agent wants to analyze a track, it uses this MCP server, which signs an EIP-3009 (USDC) payment authorization and instantly retrieves the enriched track metadata.
 
 ## 🚀 Features
-- **`analyze_audio` Tool (Canonical)**: Extracts BPM, Genre, Mood, Key, Instruments, production metrics, optional Lyrics + structured `lyricsAnalysis` (1 credit or 0.15 USDC standard / 2 credits or 0.25 USDC with lyrics), **AI-Generated Music Detection** (`ai_detection`: Suno, Udio, neural vocoders with `HUMAN`, `AI_GENERATED`, or `UNCERTAIN` verdicts) and the server-side **A&R evaluation** (`arEvaluation`: discovery / signing / beatmaker profiles).
+- **`analyze_audio` Tool (Canonical)**: Extracts BPM, Genre, Mood, Key, Instruments, production metrics, optional Lyrics + structured `lyricsAnalysis` (1 credit or 0.15 USDC standard / 2 credits or 0.25 USDC with lyrics), **AI-Generated Music Detection** (`ai_detection`: Suno, Udio, neural vocoders with `HUMAN`, `AI_GENERATED`, or `UNCERTAIN` verdicts) and the server-side **A&R evaluation** (`arEvaluation`: `discovery` / `signing` label readings and the `artist` pre-release check). An optional `audioType` (`instrumental` / `vocal`) declares the type of a beat or a sung track.
 - **`analyze_audio_with_lyrics` Tool (Alias)**: Extracts complete musical metadata, transcribes full vocal lyrics, returns structured `lyricsAnalysis` (local metrics + semantic analysis), and returns AI origin integrity metrics (2 credits or 0.25 USDC).
 - **`analyze_audio_batch` Tool (Parallel Processing)**: Analyzes multiple music tracks concurrently with AI origin detection on every track, dramatically reducing turnaround time for albums and playlists.
 - **`triage_demo_folder` Tool (Demo Inbox Triage)**: Sorts a whole local folder of demos in one call: analysis, artist/title from `Artist - Title` file names or audio tags, Spotify traction, A&R scoring v2 re-computed with the traction, and a compact ranked report with buckets (`priority`, `listen`, `pass`, `ai_flagged`, `error`). Unreliable lyrics (instrumental, no voice, looping hallucination) are flagged instead of quoted.
@@ -21,7 +21,7 @@ Enable an AI to "pay to listen" autonomously. When an AI agent wants to analyze 
 - **Integrated Web3**: On-chain signing via `viem` (EIP-3009 TransferWithAuthorization on Base).
 - **Client-Side Financial Guard (Spending Cap)**: Built-in spending limit (default 0.50 USDC max per call) protecting your wallet against abnormal requests.
 - **Confidential by Default for x402**: Wallet-paid analyses are sent with `x-no-persist` (not stored server-side); Studio API key analyses are saved to your dashboard history unless `TAG_PER_TRACK_NO_PERSIST=1`.
-- **Prompts**: `triage_demos` (sort a demo folder into a ranked shortlist and sub-folders), `qualify_demo_ar` (single demo A&R qualification) and `batch_demo_screening` (multi-track screening).
+- **Prompts**: `triage_demos` (sort a demo folder into a ranked shortlist and sub-folders), `qualify_demo_ar` (single demo A&R qualification), `prerelease_check` (an artist checks their own unreleased track before release) and `batch_demo_screening` (multi-track screening).
 - **Strict File Format Validation**: Rejects non-audio files to protect local privacy and prevent arbitrary file exfiltration.
 - **Deferred Binary Loading & Timeouts**: 15s handshake / 120s processing timeouts with memory-efficient streaming and automatic temp file cleanup.
 - **Compatibility**: Designed for use with Claude Desktop, Cursor, Windsurf, or any MCP client.
@@ -101,6 +101,7 @@ Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods,
   - `fileUrl` (*string*, optional): Direct URL of the audio file.
   *(Note: At least one of `filePath` or `fileUrl` must be provided).*
   - `extractLyrics` (*boolean*, optional): Set to `true` to also extract vocal lyrics (2 credits / 0.25 USDC instead of 1 credit / 0.15 USDC).
+  - `audioType` (*string*, optional): `instrumental`, `vocal` or `auto` (default). A declared type wins over the voice detection, which can mistake a lead synth or guitar for a voice; with `auto`, a title containing "type beat", "instrumental", "instru", "karaoke", "no vocals" or "sans voix" also marks an instrumental. The type sets `arEvaluation.audioType`, its reason and the tags, never the score.
 
 - **Output Structure**:
   Returns comprehensive metadata including:
@@ -113,7 +114,12 @@ Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods,
     - `verdict`: `'HUMAN'` | `'AI_GENERATED'` | `'UNCERTAIN'`
     - `status`: `'SUCCESS'` | `'UNAVAILABLE'` | `'SKIPPED'`
     - `generator` / `watermarkDetected` (optional): identified generator, e.g. a Suno signature in the file metadata
-  - `arEvaluation` (A&R scoring v2.2): `tier`, `audioType`, `suggestedProfile`, `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,beatmaker}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 70 % confidence (or a metadata watermark) blocks the track, 60-69 % flags it, 30-59 % is inconclusive.
+  - `arEvaluation` (A&R scoring v2.3): `tier`, `audioType` with `audioTypeSource` (`declared`, `title` or `detected`), `suggestedProfile` (`artist` for instrumentals, `discovery` otherwise), `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,artist}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 70 % confidence (or a metadata watermark) blocks the track, 60-69 % flags it, 30-59 % is inconclusive.
+    - `discovery` (A&R scout: production, listening, loyalty; an unknown artist is never penalized): `listen_first_gem`, `listen_first`, `request_master`, `listen_later`, `pass`.
+    - `signing` (label head, weighs streaming traction): `link_artist`, `monitor_playlist_driven`, `negotiate_license`, `selective_license`, `development_deal`, `monitor`.
+    - `artist` (pre-release check of the artist's own track, sung or instrumental: production and listening only, the audience never weighs): `ready_to_release`, `polish`, `fix_master`, `boost_energy`.
+    - Every profile returns `ai_blocked` (confirmed AI) or `ai_check` (suspected AI) first.
+    - `narrative` (when generated): bilingual `summary` and two `actionPoints` per profile; the `artist` entry adds an `audience` line (where the track can find listeners, never a forecast of streams).
   - `lyricsInfo` (with `extractLyrics`): `language` detected by the transcription engine, `reliability` (`high`, `approximate`, `none`) and `avgLogprob`.
   - `lyricsAnalysis` (with `extractLyrics`, schema `v1.0`): structured lexical & semantic analysis (`status`: `'SUCCESS'` | `'SKIPPED'` | `'UNAVAILABLE'`, `skipReason`, `summaryLanguage`, `metrics`, and `semantic`).
 
@@ -124,6 +130,7 @@ Analyzes an audio file to extract musical metadata, transcribe full vocal lyrics
   - `filePath` (*string*, optional): Path to a local audio file on disk (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.aiff`).
   - `fileUrl` (*string*, optional): Direct URL of the audio file.
   *(Note: At least one of `filePath` or `fileUrl` must be provided).*
+  - `audioType` (*string*, optional): `instrumental`, `vocal` or `auto` (default), as for `analyze_audio`.
 
 - **Structured `lyricsAnalysis` Output**:
   - `version`: `"1.0"`
@@ -142,6 +149,8 @@ Analyzes multiple audio tracks in parallel (batch processing). Vastly reduces to
     - `filePath` (*string*, optional)
     - `fileUrl` (*string*, optional)
     - `extractLyrics` (*boolean*, optional): Per-track lyrics flag.
+    - `audioType` (*string*, optional): Per-track audio type, wins over the batch-level one.
+  - `audioType` (*string*, optional): `instrumental`, `vocal` or `auto` (default) for every track of the batch.
   - `extractLyrics` (*boolean*, optional): Global flag to transcribe vocal lyrics for all tracks in this batch (2 credits / 0.25 USDC per track). Default is `false` (1 credit / 0.15 USDC per track).
   - `concurrency` (*number*, optional): Maximum simultaneous parallel requests (1 to 5, default is 4 to respect API rate limits).
 
@@ -159,7 +168,8 @@ Pipeline: list the audio files → artist/title from an `Artist - Title` file na
 
 - **Arguments**:
   - `folderPath` (*string*, required): Local folder (absolute or `~/...`).
-  - `profile` (*string*, optional): `discovery` (default, an unknown artist is never penalized), `signing` (weighs streaming traction), `beatmaker`, or `auto` (beatmaker for instrumentals).
+  - `profile` (*string*, optional): `discovery` (default, an unknown artist is never penalized), `signing` (weighs streaming traction), `artist` (pre-release check of an artist's own tracks, the audience never weighs), or `auto` (`artist` for instrumentals, `discovery` otherwise). `beatmaker`, removed in scoring v2.3, is read as `artist`.
+  - `audioType` (*string*, optional): `instrumental` for a folder of beats, `vocal`, or `auto` (default: decided per track from the voice detection and the title).
   - `extractLyrics` (*boolean*, optional): Also transcribe lyrics (2 credits / 0.25 USDC per track).
   - `recursive` (*boolean*, optional): Scan sub-folders.
   - `maxTracks` (*number*, optional): Default 25, hard limit 50.
@@ -182,7 +192,7 @@ Pipeline: list the audio files → artist/title from an `Artist - Title` file na
   "recommendation": "listen_first_gem",
   "isGem": true,
   "profile": "discovery",
-  "audio": { "bpm": 104, "key": "D minor", "genre": "Latin---Reggaeton", "moods": ["party", "happy"], "audioType": "vocal", "durationSec": 190 },
+  "audio": { "bpm": 104, "key": "D minor", "genre": "Latin---Reggaeton", "moods": ["party", "happy"], "audioType": "vocal", "audioTypeSource": "detected", "durationSec": 190 },
   "ai": { "verdict": "HUMAN", "confidence": 90, "flag": "clear" },
   "traction": { "spotifyArtist": "Stone Mc", "monthlyListeners": 6, "followers": 36, "tier": "emerging" },
   "reasons": ["+production.loudness_ready(-9)", "+listening.strong_groove(1.6)"],

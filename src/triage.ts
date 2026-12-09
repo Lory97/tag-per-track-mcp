@@ -11,6 +11,7 @@ import {
     type AudioAnalysisResult,
     type AuthConfig,
     type BatchTrackItem,
+    type DeclaredAudioType,
 } from './x402.js';
 import { estimateCost, type CostEstimate, type PaymentMode } from './pricing.js';
 import type {
@@ -30,7 +31,18 @@ export const TRIAGE_DEFAULT_MAX_TRACKS = 25;
 export const TRIAGE_HARD_MAX_TRACKS = 50;
 export const TRIAGE_DEFAULT_CONCURRENCY = 3;
 
+/** 'auto': the profile the API suggests per track (artist for instrumentals, discovery otherwise) */
 export type TriageProfile = ArProfile | 'auto';
+export const TRIAGE_PROFILES: TriageProfile[] = ['discovery', 'signing', 'artist', 'auto'];
+
+/**
+ * Reads a profile argument. 'beatmaker' (removed in scoring v2.3, offered up to MCP 1.7.0) reads as 'artist',
+ * so that clients holding the old tool list keep getting a score. Anything else falls back to 'discovery'.
+ */
+export function parseTriageProfile(value: unknown): TriageProfile {
+    if (value === 'beatmaker') return 'artist';
+    return typeof value === 'string' && (TRIAGE_PROFILES as string[]).includes(value) ? (value as TriageProfile) : 'discovery';
+}
 /** not_analyzed: never analyzed because the account stopped the triage (credits exhausted, invalid key) */
 export type TriageBucket = 'priority' | 'listen' | 'pass' | 'ai_flagged' | 'error' | 'not_analyzed';
 export type LyricsStatus = 'ok' | 'approximate' | 'instrumental' | 'no_vocals_detected' | 'suspect_repetition';
@@ -40,6 +52,8 @@ export interface TriageOptions {
     /** Unit used for estimatedCost (defaults to studio credits) */
     paymentMode?: PaymentMode;
     profile?: TriageProfile;
+    /** Audio type declared for every file of the folder (e.g. a folder of beats); 'auto' by default */
+    audioType?: DeclaredAudioType;
     extractLyrics?: boolean;
     recursive?: boolean;
     maxTracks?: number;
@@ -90,6 +104,8 @@ export interface TriageTrack {
         genre?: string;
         moods?: string[];
         audioType?: string;
+        /** declared, title or detected */
+        audioTypeSource?: string;
         durationSec?: number;
     };
     ai?: {
@@ -367,7 +383,7 @@ export async function triageDemoFolder(
     onProgress?: (done: number, total: number, message: string) => void,
 ): Promise<TriageReport> {
     const startedAt = Date.now();
-    const profile: TriageProfile = options.profile || 'discovery';
+    const profile: TriageProfile = parseTriageProfile(options.profile);
     const extractLyrics = Boolean(options.extractLyrics);
     const maxTracks = Math.min(Math.max(Math.floor(options.maxTracks || TRIAGE_DEFAULT_MAX_TRACKS), 1), TRIAGE_HARD_MAX_TRACKS);
     const notes: string[] = [];
@@ -410,6 +426,7 @@ export async function triageDemoFolder(
         filePath: id.filePath,
         artist: id.artist,
         trackTitle: id.title,
+        audioType: options.audioType,
     }));
     const batch = await analyzeAudioBatch(
         batchItems,
@@ -489,6 +506,7 @@ export async function triageDemoFolder(
                 genre: topLabels(data.genres, 1)[0],
                 moods: topLabels(data.moods, 2),
                 audioType: evaluation?.audioType,
+                audioTypeSource: evaluation?.audioType ? evaluation.audioTypeSource || 'detected' : undefined,
                 durationSec: typeof data.duration === 'number' ? Math.round(data.duration) : undefined,
             },
             ai: {
