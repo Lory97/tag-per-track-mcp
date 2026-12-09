@@ -25,6 +25,11 @@ export interface ArProfileRecommendationCopy {
   summary: string;
   /** Exactly 2 concrete, actionable next steps for this profile. */
   actionPoints: [string, string];
+  /**
+   * Artist profile only: where the track can find its audience (kinds of playlists, listening contexts, sync).
+   * Never a prediction of streams, charts or revenue. Absent on narratives generated before it existed.
+   */
+  audience?: string;
 }
 
 export interface ArProfileBilingualRecommendation {
