@@ -128,11 +128,13 @@ export interface AiDetectionResult {
     verdict: 'HUMAN' | 'AI_GENERATED' | 'UNCERTAIN';
     status?: string;
     generator?: string;
+    /** AI or Not score of the most likely generator (0-100), from API scoring 2.4 */
+    generatorScore?: number;
     watermarkDetected?: boolean;
 }
 
 /**
- * A&R scoring v2.3 returned by the API (see backend src/scoring/ar-scoring.ts).
+ * A&R scoring (v2.4) returned by the API (see backend src/scoring/ar-scoring.ts).
  * discovery / signing: label readings; artist: pre-release check of the artist's own track (production and listening only).
  */
 export type ArProfile = 'discovery' | 'signing' | 'artist';

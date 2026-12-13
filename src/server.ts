@@ -26,7 +26,7 @@ function readPackageVersion(): string {
   } catch {
     // fallback below
   }
-  return "1.2.3";
+  return "0.0.0";
 }
 
 export const packageVersion = readPackageVersion();
@@ -99,7 +99,7 @@ server.setRequestHandler(ListToolsRequestSchema, async () => {
       {
         name: "analyze_audio",
         annotations: TOOL_ANNOTATIONS.analyze_audio,
-        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection verdict (HUMAN vs AI_GENERATED Suno/Udio neural vocoder risk with confidence index in 'ai_detection'), explainable A&R scoring v2.3 in 'arEvaluation' (label readings 'discovery' and 'signing', the 'artist' pre-release check of the artist's own track, AI gate, vocal vs instrumental and where that type comes from), and optionally vocal lyrics with structured 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix) when 'extractLyrics: true'. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
+        description: `Analyzes a music track or audio file to extract musical metadata (BPM, genre, mood, key, instruments), AI music detection (raw HUMAN vs AI_GENERATED Suno/Udio verdict with confidence index in 'ai_detection'; the graded AI origin to rely on is 'arEvaluation.aiGate'), explainable A&R scoring in 'arEvaluation' (label readings 'discovery' and 'signing', the 'artist' pre-release check of the artist's own track, graded AI gate, vocal vs instrumental and where that type comes from), and optionally vocal lyrics with structured 'lyricsAnalysis' (local metrics: word count, vocabulary richness, repetition ratio, hook candidates, WPM; semantic analysis: themes, polarity, emotions, explicit content, narrative perspective, summary, language mix) when 'extractLyrics: true'. Supports local audio files via 'filePath' (read in binary and uploaded) or remote URLs via 'fileUrl'. ${pricingNote(mode)}`,
         inputSchema: {
           type: "object",
           properties: {
@@ -714,7 +714,7 @@ server.setRequestHandler(GetPromptRequestSchema, async (request) => {
               `${artistInstruction}` +
               `3. Executive A&R Synthesis: Synthesize the acoustic data, AI detection verdict, and streaming traction into an "A&R Executive Memo" structured as follows:\n` +
               `   - 🎧 Acoustic Fingerprint: BPM, Key & Scale (harmonic mixing compatibility), Dominant Moods, Classified Genres & Sub-genres with confidence ratings, and Detected Instruments.\n` +
-              `   - 🛡️ Origin Integrity: AI-generated music verdict (ai_detection: HUMAN authentic vs AI_GENERATED Suno/Udio risk, with confidence rating).\n` +
+              `   - 🛡️ Origin Integrity: graded AI origin from arEvaluation.aiGate (blocked = confirmed AI, suspected = possible AI, uncertain = inconclusive), with the detector confidence from ai_detection; never conclude AI from the raw ai_detection.verdict alone.\n` +
               (extractLyrics ? `   - 📝 Lyrical Analysis: Key themes, hook memorability, and vocal presence.\n` : ``) +
               `${tractionSection}` +
               `   - 💎 Hybrid A&R Score & Tier: Classify the profile (Emerging Gem: <50k listeners with strong acoustic score, Rising Talent, or Established Artist) with a 0-100 viability score.\n` +

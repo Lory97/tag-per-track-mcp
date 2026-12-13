@@ -2,6 +2,13 @@
 
 All notable changes to `tag-per-track-mcp` are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- Aligned with A&R scoring 2.4 of the API: the `analyze_audio` description, the A&R qualification prompt and the README tell agents to judge the AI origin from the graded `arEvaluation.aiGate` instead of the raw `ai_detection.verdict` (a human track can come back `AI_GENERATED` raw and only "possible AI" once graded). README thresholds updated: confirmed from 85 %, or from 70 % with a generator scoring 60 % or more.
+- `generatorScore` added to the AI detection type.
+- The version fallback used when `package.json` cannot be read is now `0.0.0`.
+
 ## [1.8.1] - 2026-12-13
 
 Security and trust release: no change to the tools' arguments, results or prices.

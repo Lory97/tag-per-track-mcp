@@ -126,10 +126,10 @@ Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods,
     - `checked`: boolean (`true` when analyzed)
     - `isAi`: boolean (`true` if detected as synthetic/AI)
     - `confidence`: confidence percentage (`0-100`)
-    - `verdict`: `'HUMAN'` | `'AI_GENERATED'` | `'UNCERTAIN'`
+    - `verdict`: `'HUMAN'` | `'AI_GENERATED'` | `'UNCERTAIN'` (raw AI or Not answer, before grading)
     - `status`: `'SUCCESS'` | `'UNAVAILABLE'` | `'SKIPPED'`
     - `generator` / `watermarkDetected` (optional): identified generator, e.g. a Suno signature in the file metadata
-  - `arEvaluation` (A&R scoring v2.3): `tier`, `audioType` with `audioTypeSource` (`declared`, `title` or `detected`), `suggestedProfile` (`artist` for instrumentals, `discovery` otherwise), `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,artist}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded: ≥ 70 % confidence (or a metadata watermark) blocks the track, 60-69 % flags it, 30-59 % is inconclusive.
+  - `arEvaluation` (A&R scoring v2.4): `tier`, `audioType` with `audioTypeSource` (`declared`, `title` or `detected`), `suggestedProfile` (`artist` for instrumentals, `discovery` otherwise), `marketplaceTags`, `aiGate`, `subScores` (production, listening, traction, loyalty) and `profiles.{discovery,signing,artist}` with `score`, `priority` and a `recommendation` code. AI verdicts are graded by the API: a metadata watermark, ≥ 85 % confidence, or ≥ 70 % when the most likely generator scores 60 % or more blocks the track (`aiGate.blocked`); other verdicts from 60 % flag it (`aiGate.suspected`); 30-59 % is inconclusive. Rely on `aiGate`, not on the raw `ai_detection.verdict`.
     - `discovery` (A&R scout: production, listening, loyalty; an unknown artist is never penalized): `listen_first_gem`, `listen_first`, `request_master`, `listen_later`, `pass`.
     - `signing` (label head, weighs streaming traction): `link_artist`, `monitor_playlist_driven`, `negotiate_license`, `selective_license`, `development_deal`, `monitor`.
     - `artist` (pre-release check of the artist's own track, sung or instrumental: production and listening only, the audience never weighs): `ready_to_release`, `polish`, `fix_master`, `boost_energy`.
@@ -308,9 +308,10 @@ A&R OPERATIONAL RULES:
    - Evaluate rhythmic consistency (BPM), harmonic structure (key & scale), and emotional timbre (moods).
 
 2. ORIGIN INTEGRITY VERIFICATION (AI DETECTION):
-   - Inspect the `ai_detection` object in the analysis response.
-   - If `verdict === 'AI_GENERATED'`, flag high copyright & legal exclusivity risk (unclear training data, copyright ineligibility in key territories). Recommend licensing review or sync consideration rather than exclusive artist recording agreements.
-   - If `verdict === 'HUMAN'`, certify as organic human production suitable for priority label signing.
+   - Read the graded AI gate `arEvaluation.aiGate` (the raw `ai_detection.verdict` alone can call a human track AI).
+   - If `aiGate.blocked` is true (confirmed AI), flag high copyright & legal exclusivity risk (unclear training data, copyright ineligibility in key territories). Recommend licensing review or sync consideration rather than exclusive artist recording agreements.
+   - If `aiGate.suspected` is true (possible AI), mention it and ask for the project files or stems before going further.
+   - Otherwise, treat it as human production suitable for priority label signing.
 
 3. ARTIST TRACTION & AUDIENCE QUALIFICATION:
    - Whenever the artist name is identified or deductible from context, immediately invoke `lookup_artist_stats(artist_name)`.
