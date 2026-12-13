@@ -2,7 +2,7 @@
 
 All notable changes to `tag-per-track-mcp` are documented in this file.
 
-## [1.8.1] - Unreleased
+## [1.8.1] - 2026-12-13
 
 Security and trust release: no change to the tools' arguments, results or prices.
 
