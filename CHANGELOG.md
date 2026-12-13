@@ -9,10 +9,11 @@ Security and trust release: no change to the tools' arguments, results or prices
 ### Security
 - `@modelcontextprotocol/sdk` 1.29.0 → 1.32.2 and `zod` 4.3.6 → 4.6.7, which fix the advisories reported against them (memory exhaustion on large requests and constrained collections, request size limits, task and OAuth issues). `npm audit fix` also raised `viem` to 2.58.13 (`ws` 8.23.1) and the transitive `hono`, `@hono/node-server`, `proxy-addr`, `qs`. `npm audit --omit=dev` reports 0 vulnerabilities.
 - `MAX_SPENDING_USDC=Infinity` now falls back to the 0.50 USDC default instead of throwing at payment time.
+- **A malformed wallet private key is refused** (anything but `0x` followed by 64 hex characters). The server still starts and logs the error, so the tools stay discoverable, but `analyze_audio`, `analyze_audio_with_lyrics`, `analyze_audio_batch` and `triage_demo_folder` (dry run included) return a clear error without sending any request. A Studio API key, when set, still takes priority. Before, the key only raised a startup warning and failed at signing time, after the first call to the API.
 
 ### Added
 - **Tool annotations** (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) on the 5 tools. The analyses are marked as neither read-only nor idempotent since every call spends credits or USDC; `lookup_artist_stats` is read-only and idempotent. `manifest.json` does not carry them: the MCPB tool schema only accepts `name` and `description`.
-- **Tests** (`npm test`, vitest, offline): `tools/list` (5 tools, annotations, valid input schemas, price unit per auth mode), pricing notes, private key format and auth priority, track hints, pinned `payTo` and USDC contract, `MAX_SPENDING_USDC` cap.
+- **Tests** (`npm test`, vitest, offline): `tools/list` (5 tools, annotations, valid input schemas, price unit per auth mode), paid tools refusing a malformed key before any request, pricing notes, private key format and auth priority, track hints, pinned `payTo` and USDC contract, `MAX_SPENDING_USDC` cap.
 - README: the wallet private key never leaves the machine; it only signs the x402 payment locally.
 
 ### Changed

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { INVALID_PRIVATE_KEY_MESSAGE } from '../src/auth.js';
 import {
+  analyzeAudio,
   APPROVED_USDC_CONTRACTS,
   assertApprovedAsset,
   assertPinnedRecipient,
   assertWithinSpendingCap,
   buildTrackHints,
   getMaxSpendingCap,
+  isAccountLevelFailure,
   PINNED_PLATFORM_WALLET,
 } from '../src/x402.js';
 
@@ -92,5 +95,23 @@ describe('MAX_SPENDING_USDC cap', () => {
   it('keeps the default cap when the configured value is invalid', () => {
     vi.stubEnv('MAX_SPENDING_USDC', 'abc');
     expect(() => assertWithinSpendingCap(1_000_000n)).toThrow(/maximum spending limit of 0\.5000 USDC/);
+  });
+});
+
+describe('malformed private key', () => {
+  const OFFLINE_API = 'http://127.0.0.1:9/api/analyze';
+
+  it('is refused before any request', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await expect(
+      analyzeAudio({ fileUrl: 'https://example.invalid/a.mp3' }, { type: 'PRIVATE_KEY', privateKey: '0x1234' }, OFFLINE_API)
+    ).rejects.toThrow(/Invalid wallet private key/);
+    await expect(analyzeAudio('https://example.invalid/a.mp3', 'not-a-key', OFFLINE_API))
+      .rejects.toThrow(/Invalid wallet private key/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('stops a batch at the first track', () => {
+    expect(isAccountLevelFailure(INVALID_PRIVATE_KEY_MESSAGE)).toBe(true);
   });
 });

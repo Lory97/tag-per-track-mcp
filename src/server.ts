@@ -15,7 +15,7 @@ import { fileURLToPath } from 'url';
 import { analyzeAudio, analyzeAudioBatch, parseDeclaredAudioType, type BatchTrackItem, type AuthConfig } from './x402.js';
 import { triageDemoFolder, parseTriageProfile, TRIAGE_DEFAULT_MAX_TRACKS, TRIAGE_HARD_MAX_TRACKS } from './triage.js';
 import { paymentModeFor, pricingNote, trackPrice } from './pricing.js';
-import { resolveAuthMode } from './auth.js';
+import { checkAuth, resolveAuthMode } from './auth.js';
 
 // Read package version dynamically from package.json with fallback
 function readPackageVersion(): string {
@@ -60,6 +60,11 @@ const TOOL_ANNOTATIONS = {
     openWorldHint: true,
   },
 } satisfies Record<string, ToolAnnotations>;
+
+/** Tool result for an account that cannot pay: nothing was sent to the API. */
+function authErrorResult(message: string) {
+  return { isError: true, content: [{ type: "text" as const, text: message }] };
+}
 
 export const server = new Server(
   {
@@ -285,16 +290,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const profile = parseTriageProfile(args.profile);
 
     const auth = resolveAuthMode();
-    if (auth.type === 'NONE' && !args.dryRun) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: "Error: No authentication configured for Tag-per-Track. Please define either TAG_PER_TRACK_API_KEY (from https://tag-per-track.cloud) or WALLET_PRIVATE_KEY in your MCP configuration."
-          }
-        ]
-      };
+    const authCheck = checkAuth(auth);
+    // A dry run charges nothing, so it runs without an account; a malformed private key is still refused
+    if (!authCheck.ok && !(authCheck.reason === 'missing' && args.dryRun)) {
+      return authErrorResult(authCheck.message);
     }
 
     // Progress notifications keep long triages alive on clients that reset their timeout on progress
@@ -323,7 +322,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
           concurrency: args.concurrency,
         },
         // A dry run never calls the paid routes: any auth placeholder is fine
-        auth.type === 'NONE' ? { type: 'API_KEY', apiKey: '' } : auth,
+        authCheck.ok ? authCheck.auth : { type: 'API_KEY', apiKey: '' },
         API_URL,
         API_BASE_URL,
         onProgress
@@ -472,18 +471,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       throw new Error("Missing tracks for batch: Please provide 'tracks', 'filePaths', or 'fileUrls' array.");
     }
 
-    const auth = resolveAuthMode();
-    if (auth.type === 'NONE') {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: "Error: No authentication configured for Tag-per-Track. Please define either TAG_PER_TRACK_API_KEY (from https://tag-per-track.cloud) or WALLET_PRIVATE_KEY in your MCP configuration."
-          }
-        ]
-      };
+    const authCheck = checkAuth();
+    if (!authCheck.ok) {
+      return authErrorResult(authCheck.message);
     }
+    const auth = authCheck.auth;
 
     try {
       const batchResult = await analyzeAudioBatch(
@@ -533,18 +525,11 @@ server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
 
   const shouldExtractLyrics = toolName === "analyze_audio_with_lyrics" || Boolean(extractLyrics);
 
-  const auth = resolveAuthMode();
-  if (auth.type === 'NONE') {
-    return {
-      isError: true,
-      content: [
-        {
-          type: "text",
-          text: "Error: No authentication configured for Tag-per-Track. Please define either TAG_PER_TRACK_API_KEY (from https://tag-per-track.cloud) or WALLET_PRIVATE_KEY in your MCP configuration."
-        }
-      ]
-    };
+  const authCheck = checkAuth();
+  if (!authCheck.ok) {
+    return authErrorResult(authCheck.message);
   }
+  const auth = authCheck.auth;
 
   try {
     const data = await analyzeAudio(

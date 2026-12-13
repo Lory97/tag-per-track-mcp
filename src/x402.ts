@@ -6,6 +6,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { privateKeyToAccount } from "viem/accounts";
 import { type Hex } from "viem";
+import { INVALID_PRIVATE_KEY_MESSAGE, isValidPrivateKey } from "./auth.js";
 import type { LyricsAnalysis, LyricsInfo } from "./lyrics-analysis.contract.js";
 import type { ArNarrativeRecommendations } from "./ar-recommendation.contract.js";
 import type { TrackStructure } from "./track-structure.contract.js";
@@ -82,7 +83,7 @@ export interface BatchAnalysisResponse {
  * so the batch stops instead of uploading the remaining files for nothing.
  */
 export function isAccountLevelFailure(message: string): boolean {
-    return /insufficient studio credits|invalid api key/i.test(message);
+    return /insufficient studio credits|invalid api key|invalid wallet private key/i.test(message);
 }
 
 export interface CompressionResult {
@@ -477,6 +478,11 @@ export async function analyzeAudio(
     const resolvedAuth: AuthConfig = typeof auth === 'string'
         ? (auth.startsWith('tpt_live_') ? { type: 'API_KEY', apiKey: auth } : { type: 'PRIVATE_KEY', privateKey: auth })
         : auth;
+
+    // Refuse a malformed key before any request: it could only fail at signing time, after the first call
+    if (resolvedAuth.type === 'PRIVATE_KEY' && !isValidPrivateKey(resolvedAuth.privateKey)) {
+        throw new Error(INVALID_PRIVATE_KEY_MESSAGE);
+    }
 
     // Resolve input parameters
     let fileUrl: string | undefined;

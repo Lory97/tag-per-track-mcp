@@ -3,7 +3,7 @@
 // Must stay the first import: server.ts reads API_URL / API_BASE_URL when it is loaded.
 import './env.js';
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { isValidPrivateKey, resolveAuthMode } from './auth.js';
+import { INVALID_PRIVATE_KEY_HINT, isValidPrivateKey, resolveAuthMode } from './auth.js';
 import { server, packageVersion } from './server.js';
 
 export { resolveAuthMode, type AuthMode } from './auth.js';
@@ -16,9 +16,8 @@ function logAuthMode(): void {
     );
   } else if (auth.type === 'PRIVATE_KEY') {
     if (!isValidPrivateKey(auth.privateKey)) {
-      console.error(
-        "[Tag-per-Track MCP] Warning: The provided private key does not match the 66-character hex format starting with '0x'."
-      );
+      // The server still starts (tools stay discoverable), but every paid call is refused with this message
+      console.error(`[Tag-per-Track MCP] Error: ${INVALID_PRIVATE_KEY_HINT} Paid tools will refuse every call until it is fixed.`);
     } else {
       console.error(
         "[Tag-per-Track MCP] Authenticated via EVM Wallet (x402 USDC micro-payments on Base)."

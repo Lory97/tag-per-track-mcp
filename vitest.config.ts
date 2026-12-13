@@ -15,5 +15,6 @@ export default defineConfig({
       PLATFORM_WALLET: '',
     },
     unstubEnvs: true,
+    restoreMocks: true,
   },
 });
