@@ -86,12 +86,26 @@ Add the server to your `claude_desktop_config.json` (located at `~/Library/Appli
 }
 ```
 
+> **🔐 Your private key never leaves your machine.** The server reads it from its local environment and uses it for one thing only: signing, locally, the EIP-3009 authorization of each x402 payment (exact amount, pinned recipient wallet, official USDC contract, 5-minute validity). Only that signature is sent, in the `PAYMENT-SIGNATURE` header; the key itself is never sent to the Tag-per-Track API or anywhere else, and never logged. Before signing, the server refuses any invoice whose recipient is not the pinned platform wallet, whose asset is not USDC, or whose amount exceeds `MAX_SPENDING_USDC`. Use a dedicated burner wallet that holds only the USDC you plan to spend.
+
 > **Installed through the Smithery CLI?** Smithery shut down its connection services on October 31, 2026, so configurations created with `smithery mcp add` may stop working. Replace them with Option 1 or Option 2 above.
 
 The server is also listed on the official MCP registry as `io.github.Lory97/tag-per-track-mcp`.
 
 
 ## 🔧 MCP Tools
+
+Every tool carries MCP annotations, so clients can tell paid calls from free ones and ask for confirmation:
+
+| Tool | `readOnlyHint` | `destructiveHint` | `idempotentHint` | `openWorldHint` |
+|---|---|---|---|---|
+| `analyze_audio` | false | false | false | true |
+| `analyze_audio_with_lyrics` | false | false | false | true |
+| `analyze_audio_batch` | false | false | false | true |
+| `triage_demo_folder` | false | false | false | true |
+| `lookup_artist_stats` | true | false | true | true |
+
+Each analysis spends studio credits or USDC, so it is neither read-only nor idempotent. No tool deletes, moves or rewrites your files.
 
 ### 1. `analyze_audio`
 Analyzes an audio file to extract musical metadata tags (BPM, key, scale, moods, genres, instruments), optional lyrics, and **AI Origin Integrity** (`ai_detection`). Supports both local binary files and remote URLs.
@@ -314,6 +328,15 @@ A&R OPERATIONAL RULES:
    - 🌱 **Artist Development (Artist Dev)**: Exceptional vocal or production potential, certified HUMAN origin, but early-stage audience.
    - ⚠️ **Synthetic IP / Legal Review**: AI-generated music (Suno, Udio) requiring legal clearance or suited for non-exclusive catalog licensing.
    - ⏸️ **Needs Revision (Pass / Feedback)**: Mix/mastering flaws, inconsistent tempo, or derivative composition.
+```
+
+---
+
+## 🧪 Development
+
+```bash
+npm run build   # tsc -> build/
+npm test        # vitest, offline: no network call, no payment
 ```
 
 ---

@@ -330,11 +330,50 @@ export async function compressAudioIfHeavy(
 export function getMaxSpendingCap(): bigint {
     if (process.env.MAX_SPENDING_USDC) {
         const parsed = parseFloat(process.env.MAX_SPENDING_USDC);
-        if (!isNaN(parsed) && parsed > 0) {
+        // Number.isFinite: "Infinity" would otherwise reach BigInt() and throw a RangeError
+        if (Number.isFinite(parsed) && parsed > 0) {
             return BigInt(Math.round(parsed * 1_000_000));
         }
     }
     return DEFAULT_MAX_SPENDING_USDC;
+}
+
+/**
+ * Refuses a 402 whose payTo is not the pinned platform wallet (PLATFORM_WALLET overrides it).
+ */
+export function assertPinnedRecipient(payTo: string): void {
+    const expectedPayTo = (process.env.PLATFORM_WALLET || PINNED_PLATFORM_WALLET).toLowerCase();
+    if (payTo.toLowerCase() !== expectedPayTo) {
+        throw new Error(
+            `Security error: Divergent receiving wallet address detected: server requested payment to "${payTo}", but expected pinned platform wallet is "${expectedPayTo}". Aborting transaction.`
+        );
+    }
+}
+
+/**
+ * Refuses a 402 whose asset is not an approved USDC contract.
+ */
+export function assertApprovedAsset(asset: string): void {
+    if (!APPROVED_USDC_CONTRACTS.has(asset.toLowerCase())) {
+        throw new Error(
+            `Security error: Unrecognized asset contract "${asset}". Expected official USDC contract address. Aborting transaction.`
+        );
+    }
+}
+
+/**
+ * Refuses a payment above the MAX_SPENDING_USDC cap (amount in USDC base units, 6 decimals).
+ */
+export function assertWithinSpendingCap(requestedAmount: bigint): void {
+    const maxSpendingCap = getMaxSpendingCap();
+    if (requestedAmount > maxSpendingCap) {
+        const requestedUsdc = (Number(requestedAmount) / 1_000_000).toFixed(4);
+        const maxUsdc = (Number(maxSpendingCap) / 1_000_000).toFixed(4);
+        throw new Error(
+            `[Security Guard] Requested payment of ${requestedUsdc} USDC exceeds your maximum spending limit of ${maxUsdc} USDC. ` +
+            `Aborting transaction to protect your wallet. You can increase this limit by setting the MAX_SPENDING_USDC environment variable.`
+        );
+    }
 }
 
 /**
@@ -677,21 +716,9 @@ export async function analyzeAudio(
             throw new Error("Incomplete payment terms in x402 response (missing asset or payTo address).");
         }
 
-        // Security check: Validate pinned platform wallet recipient
-        const expectedPayTo = (process.env.PLATFORM_WALLET || PINNED_PLATFORM_WALLET).toLowerCase();
-        if (accept.payTo.toLowerCase() !== expectedPayTo) {
-            throw new Error(
-                `Security error: Divergent receiving wallet address detected: server requested payment to "${accept.payTo}", but expected pinned platform wallet is "${expectedPayTo}". Aborting transaction.`
-            );
-        }
-
-        // Security check: Validate approved USDC asset contract
-        const normalizedAsset = accept.asset.toLowerCase();
-        if (!APPROVED_USDC_CONTRACTS.has(normalizedAsset)) {
-            throw new Error(
-                `Security error: Unrecognized asset contract "${accept.asset}". Expected official USDC contract address. Aborting transaction.`
-            );
-        }
+        // Security checks: pinned platform wallet recipient and approved USDC asset contract
+        assertPinnedRecipient(accept.payTo);
+        assertApprovedAsset(accept.asset);
 
         // 3. Enforce Financial Spending Cap & Security Guards
         const rawAmount = accept.amount || accept.maxAmountRequired;
@@ -700,16 +727,7 @@ export async function analyzeAudio(
         }
 
         const requestedAmount = BigInt(rawAmount);
-        const maxSpendingCap = getMaxSpendingCap();
-
-        if (requestedAmount > maxSpendingCap) {
-            const requestedUsdc = (Number(requestedAmount) / 1_000_000).toFixed(4);
-            const maxUsdc = (Number(maxSpendingCap) / 1_000_000).toFixed(4);
-            throw new Error(
-                `[Security Guard] Requested payment of ${requestedUsdc} USDC exceeds your maximum spending limit of ${maxUsdc} USDC. ` +
-                `Aborting transaction to protect your wallet. You can increase this limit by setting the MAX_SPENDING_USDC environment variable.`
-            );
-        }
+        assertWithinSpendingCap(requestedAmount);
 
         console.error(`[Tag-per-Track MCP] 402 Received. Payment authorized: ${(Number(requestedAmount) / 1_000_000).toFixed(2)} USDC to ${accept.payTo}. Preparing EIP-3009 signature...`);
 

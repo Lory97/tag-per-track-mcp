@@ -2,6 +2,22 @@
 
 All notable changes to `tag-per-track-mcp` are documented in this file.
 
+## [1.8.1] - Unreleased
+
+Security and trust release: no change to the tools' arguments, results or prices.
+
+### Security
+- `@modelcontextprotocol/sdk` 1.29.0 → 1.32.2 and `zod` 4.3.6 → 4.6.7, which fix the advisories reported against them (memory exhaustion on large requests and constrained collections, request size limits, task and OAuth issues). `npm audit fix` also raised `viem` to 2.58.13 (`ws` 8.23.1) and the transitive `hono`, `@hono/node-server`, `proxy-addr`, `qs`. `npm audit --omit=dev` reports 0 vulnerabilities.
+- `MAX_SPENDING_USDC=Infinity` now falls back to the 0.50 USDC default instead of throwing at payment time.
+
+### Added
+- **Tool annotations** (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) on the 5 tools. The analyses are marked as neither read-only nor idempotent since every call spends credits or USDC; `lookup_artist_stats` is read-only and idempotent. `manifest.json` does not carry them: the MCPB tool schema only accepts `name` and `description`.
+- **Tests** (`npm test`, vitest, offline): `tools/list` (5 tools, annotations, valid input schemas, price unit per auth mode), pricing notes, private key format and auth priority, track hints, pinned `payTo` and USDC contract, `MAX_SPENDING_USDC` cap.
+- README: the wallet private key never leaves the machine; it only signs the x402 payment locally.
+
+### Changed
+- `src/index.ts` is now only the stdio entry point; the server and its handlers live in `src/server.ts`, the auth resolution in `src/auth.ts`. The payment checks of `src/x402.ts` are exported (`assertPinnedRecipient`, `assertApprovedAsset`, `assertWithinSpendingCap`) with unchanged messages.
+
 ## [1.8.0] - 2026-12-09
 
 Aligned with A&R scoring v2.3 of the API (Label and Artist readings, declared audio type).
